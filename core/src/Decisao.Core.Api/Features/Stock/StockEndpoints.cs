@@ -64,8 +64,7 @@ public static class StockEndpoints
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "stock.read", ct);
         var withCost = caller.Can(ProductsEndpoints.ViewCostPermission);
 
-        var exists = await db.ReadAsync(caller.CompanyId, (conn, token) =>
-            GenericCrudEngine.ExistsAsync(conn, null, caller.CompanyId, ProductsEndpoints.ProductSpec, id, token), ct);
+        var exists = await ProductsEndpoints.ExistsAsync(db, caller, id, ct);
         if (!exists) throw ProblemException.NotFound();
 
         var (items, _) = await QueryBalancesAsync(
@@ -90,7 +89,7 @@ public static class StockEndpoints
         var toDate = ParseOptionalDate(ctx.Request.Query, "dateTo") ?? ParseOptionalDate(ctx.Request.Query, "to");
 
         var (items, total) = await QueryMovementsAsync(
-            db, caller.CompanyId, productId, warehouseId, sourceId, reason, direction, sourceType, fromDate, toDate, null, paging, withCost, ct);
+            db, caller, productId, warehouseId, sourceId, reason, direction, sourceType, fromDate, toDate, null, paging, withCost, ct);
 
         PaginationHeaders.Apply(ctx, paging, total);
         return Results.Ok(items);
@@ -102,13 +101,12 @@ public static class StockEndpoints
         var paging = PageRequest.Parse(ctx.Request.Query);
         var withCost = caller.Can(ProductsEndpoints.ViewCostPermission);
 
-        var exists = await db.ReadAsync(caller.CompanyId, (conn, token) =>
-            GenericCrudEngine.ExistsAsync(conn, null, caller.CompanyId, ProductsEndpoints.ProductSpec, id, token), ct);
+        var exists = await ProductsEndpoints.ExistsAsync(db, caller, id, ct);
         if (!exists) throw ProblemException.NotFound();
 
         var warehouseId = ParseOptionalGuid(ctx.Request.Query, "warehouseId");
         var (items, total) = await QueryMovementsAsync(
-            db, caller.CompanyId, id, warehouseId, null, string.Empty, string.Empty, string.Empty, null, null, null, paging, withCost, ct);
+            db, caller, id, warehouseId, null, string.Empty, string.Empty, string.Empty, null, null, null, paging, withCost, ct);
 
         PaginationHeaders.Apply(ctx, paging, total);
         return Results.Ok(items);
@@ -332,7 +330,7 @@ public static class StockEndpoints
         if (madeIds.Count > 0)
         {
             var (loaded, _) = await QueryMovementsAsync(
-                db, caller.CompanyId, null, null, null, string.Empty, string.Empty, string.Empty, null, null, madeIds.ToArray(), null, caller.Can(ProductsEndpoints.ViewCostPermission), ct);
+                db, caller, null, null, null, string.Empty, string.Empty, string.Empty, null, null, madeIds.ToArray(), null, caller.Can(ProductsEndpoints.ViewCostPermission), ct);
             var byId = loaded.ToDictionary(m => m.Id);
             movements = madeIds.Where(byId.ContainsKey).Select(id => byId[id]).ToArray();
         }
@@ -384,16 +382,16 @@ public static class StockEndpoints
             string? sourceType;
             Guid? sourceId;
 
-            await using (var sel = tx.CreateCommand("""
-                select product_id, warehouse_id, direction, reason, quantity, unit_cost, source_type, source_id
-                from stock_movement
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
-                for update
-                """))
             {
-                sel.Parameters.AddWithValue(caller.CompanyId);
-                sel.Parameters.AddWithValue(id);
-                await using var r = await sel.ExecuteReaderAsync(ct);
+                var sel = tx.Sql("""
+                    select product_id, warehouse_id, direction, reason, quantity, unit_cost, source_type, source_id
+                    from stock_movement
+                    where tenant_id = $1 and company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and id = $3
+                    for update
+                    """);
+                await using var r = await sel.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: ct);
                 if (!await r.ReadAsync(ct))
                     throw ProblemException.NotFound();
 
@@ -410,11 +408,9 @@ public static class StockEndpoints
             if (sourceType != "manual" || reason == "reversal")
                 throw ProblemException.Conflict("not_reversible", "Só movimentos manuais podem ser estornados aqui; os de documentos saem com o documento.");
 
-            await using (var check = tx.CreateCommand("select exists (select 1 from stock_movement where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and reversal_of = $2)"))
             {
-                check.Parameters.AddWithValue(caller.CompanyId);
-                check.Parameters.AddWithValue(id);
-                if ((bool)(await check.ExecuteScalarAsync(ct))!)
+                var check = tx.Sql("select exists (select 1 from stock_movement where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and reversal_of = $3)");
+                if ((bool)(await check.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, id], ct))!)
                     throw ProblemException.Conflict("already_reversed", "Este movimento já foi estornado.");
             }
 
@@ -434,7 +430,7 @@ public static class StockEndpoints
         }
 
         var (items, _) = await QueryMovementsAsync(
-            db, caller.CompanyId, null, null, null, string.Empty, string.Empty, string.Empty, null, null, [reversalId], null, caller.Can(ProductsEndpoints.ViewCostPermission), ct);
+            db, caller, null, null, null, string.Empty, string.Empty, string.Empty, null, null, [reversalId], null, caller.Can(ProductsEndpoints.ViewCostPermission), ct);
 
         return Results.Ok(items[0]);
     }
@@ -455,7 +451,7 @@ public static class StockEndpoints
             throw ProblemException.BadRequest("Valor inválido no filtro 'kind'.");
 
         var (items, total) = await QueryLotsAsync(
-            db, caller.CompanyId, productId, warehouseId, storeId, q, code, kind, inStock, expiresBefore, null, paging, ct);
+            db, caller, productId, warehouseId, storeId, q, code, kind, inStock, expiresBefore, null, paging, ct);
 
         PaginationHeaders.Apply(ctx, paging, total);
         return Results.Json(items, AppJsonContext.Default.JsonArray);
@@ -465,7 +461,7 @@ public static class StockEndpoints
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "stock.read", ct);
         var (items, _) = await QueryLotsAsync(
-            db, caller.CompanyId, null, null, null, string.Empty, string.Empty, string.Empty, false, null, [id], null, ct);
+            db, caller, null, null, null, string.Empty, string.Empty, string.Empty, false, null, [id], null, ct);
         if (items.Count == 0) throw ProblemException.NotFound();
         return Results.Json(items[0]!.AsObject(), AppJsonContext.Default.JsonObject);
     }
@@ -474,13 +470,13 @@ public static class StockEndpoints
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "stock.read", ct);
         var (items, _) = await QueryLotsAsync(
-            db, caller.CompanyId, null, null, null, string.Empty, string.Empty, string.Empty, false, null, [id], null, ct);
+            db, caller, null, null, null, string.Empty, string.Empty, string.Empty, false, null, [id], null, ct);
         if (items.Count == 0) throw ProblemException.NotFound();
         var lot = items[0]!.DeepClone();
 
         var events = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select m.id, m.occurred_at, m.direction, m.reason, ml.quantity, m.warehouse_id, w.code, w.name,
                        w.store_id, s.name, m.source_type, m.source_id, m.reversal_of, m.notes, m.created_by,
                        coalesce(pr.code, so.code, os.code, st.code, ic.code),
@@ -500,14 +496,13 @@ public static class StockEndpoints
                 left join active_partner oc on oc.company_uuid = os.company_uuid and oc.id = os.customer_id
                 left join active_stock_transfer st on m.source_type = 'stock_transfer' and st.company_uuid = m.company_uuid and st.id = m.source_id
                 left join active_inventory_count ic on m.source_type = 'inventory_count' and ic.company_uuid = m.company_uuid and ic.id = m.source_id
-                where ml.tenant_id = public.core_tenant($1) and ml.company_uuid = public.core_company($1) and ml.lot_id = $2
+                where (ml.tenant_id, ml.company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and ml.lot_id = $2
                 order by m.occurred_at, m.id
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(id);
+                """);
 
             var arr = new JsonArray();
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            await using var r = await cmd.ExecuteReaderAsync([caller.CompanyId, id], cancellationToken: token);
             while (await r.ReadAsync(token))
             {
                 arr.Add((JsonNode)new JsonObject
@@ -542,7 +537,7 @@ public static class StockEndpoints
 
     private static async Task<(JsonArray Items, long Total)> QueryLotsAsync(
         DbSession db,
-        string tenantId,
+        ITenantContext caller,
         Guid? productId,
         Guid? warehouseId,
         Guid? storeId,
@@ -556,9 +551,9 @@ public static class StockEndpoints
         CancellationToken ct)
     {
         const string fromSql = " from stock_lot l join active_product p on p.company_uuid = l.company_uuid and p.id = l.product_id";
-        return await db.ReadAsync(tenantId, async (conn, token) =>
+        return await db.ReadInScopeAsync(caller, async (conn, token) =>
         {
-            var where = new SqlQueryBuilder(" where l.tenant_id = ").BindTenant(tenantId, "l.");
+            var where = new SqlQueryBuilder(" where l.tenant_id = ").BindActiveTenant(caller, "l.");
             if (productId.HasValue) where.Push(" and l.product_id = ").Bind(productId.Value);
             if (kind.Length > 0) where.Push(" and l.kind = ").Bind(kind);
             if (code.Length > 0) where.Push(" and l.code = ").Bind(code);
@@ -583,21 +578,19 @@ public static class StockEndpoints
                 where.Push(inStock ? " and lb.quantity > 0)" : " and lb.quantity <> 0)");
             }
 
-            await using var countCmd = new NpgsqlCommand("select count(*)" + fromSql + where.Sql, conn);
-            foreach (var p in where.Parameters) countCmd.Parameters.AddWithValue(p ?? DBNull.Value);
-            var total = (long)(await countCmd.ExecuteScalarAsync(token))!;
+            var countCmd = conn.Sql("select count(*)" + fromSql + where.Sql);
+            var total = (long)(await countCmd.ExecuteScalarAsync([.. where.Parameters], token))!;
 
             var limitSql = paging.HasValue ? $" offset {paging.Value.Offset} limit {paging.Value.Size}" : string.Empty;
-            await using var selCmd = new NpgsqlCommand($"""
+            var selCmd = conn.Sql($"""
                 select l.id, l.product_id, p.sku, p.name, p.location, l.kind, l.code, l.expiration_date,
                        l.manufacturing_date, l.created_at
                 {fromSql}{where.Sql}
                 order by l.expiration_date nulls last, p.name, l.code, l.id{limitSql}
-                """, conn);
-            foreach (var p in where.Parameters) selCmd.Parameters.AddWithValue(p ?? DBNull.Value);
+                """);
 
             var rows = new List<(Guid Id, Guid ProductId, string Sku, string Name, string? Location, string Kind, string Code, DateOnly? Exp, DateOnly? Man, DateTimeOffset CreatedAt)>();
-            await using (var r = await selCmd.ExecuteReaderAsync(token))
+            await using (var r = await selCmd.ExecuteReaderAsync([.. where.Parameters], cancellationToken: token))
             {
                 while (await r.ReadAsync(token))
                 {
@@ -614,17 +607,17 @@ public static class StockEndpoints
             var balancesByLot = new Dictionary<Guid, List<(Guid WarehouseId, string Code, string Name, Guid StoreId, string StoreName, decimal Qty)>>();
             if (rows.Count > 0)
             {
-                await using var bCmd = new NpgsqlCommand("""
+                var bCmd = conn.Sql("""
                     select lb.lot_id, lb.warehouse_id, w.code, w.name, w.store_id, s.name, lb.quantity
                     from stock_lot_balance lb
                     join active_warehouse w on w.company_uuid = lb.company_uuid and w.id = lb.warehouse_id
                     join active_store s on s.company_uuid = w.company_uuid and s.id = w.store_id
-                    where lb.tenant_id = public.core_tenant($1) and lb.company_uuid = public.core_company($1) and lb.lot_id = any($2) and lb.quantity <> 0
+                    where lb.tenant_id = $1 and lb.company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and lb.lot_id = any($3) and lb.quantity <> 0
                     order by lb.lot_id, w.code, lb.id
-                    """, conn);
-                bCmd.Parameters.AddWithValue(tenantId);
-                bCmd.Parameters.AddWithValue(rows.Select(x => x.Id).ToArray());
-                await using var br = await bCmd.ExecuteReaderAsync(token);
+                    """);
+                await using var br = await bCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, rows.Select(x => x.Id).ToArray()], cancellationToken: token);
                 while (await br.ReadAsync(token))
                 {
                     var lid = br.GetGuid(0);
@@ -693,7 +686,7 @@ public static class StockEndpoints
     {
         const string fromSql = """
             from stock_balance b
-            join active_product p on p.company_uuid = b.company_uuid and p.id = b.product_id
+            join active_product p on p.tenant_id = b.tenant_id and p.company_uuid = b.company_uuid and p.id = b.product_id
             join active_warehouse w on w.company_uuid = b.company_uuid and w.id = b.warehouse_id
             """;
 
@@ -706,8 +699,10 @@ public static class StockEndpoints
             if (productIds.Length > 0) where.Push(" and b.product_id = any(").Bind(productIds).Push(")");
             if (categoryId.HasValue)
             {
-                where.Push(" and p.category_id in ");
-                ProductsEndpoints.PushSubcategoriesSql(where, caller.CompanyId, categoryId.Value);
+                // Evaluate the tree once, avoiding a product lookup per balance/category pair under RLS.
+                where.Push(" and p.category_id = any(array");
+                ProductsEndpoints.PushSubcategoriesSql(where, caller, categoryId.Value);
+                where.Push(")");
             }
             if (!string.IsNullOrWhiteSpace(q))
             {
@@ -720,23 +715,25 @@ public static class StockEndpoints
             if (belowMin) where.Push(" and b.quantity < p.min_stock");
             if (nonZero) where.Push(" and b.quantity <> 0");
 
-            await using var countCmd = new NpgsqlCommand($"select count(*) {fromSql} {where.Sql}", conn);
-            foreach (var p in where.Parameters) countCmd.Parameters.AddWithValue(p ?? DBNull.Value);
-            var total = (long)(await countCmd.ExecuteScalarAsync(token))!;
+            var batch = DbSession.CreateScopedRead(conn, caller);
+            batch.Add($"select count(*) {fromSql} {where.Sql}", where.Parameters);
 
             var limitClause = paging.HasValue ? $" offset {paging.Value.Offset} limit {paging.Value.Size}" : string.Empty;
-            await using var selCmd = new NpgsqlCommand($"""
+            batch.Add($"""
                 select b.product_id, p.sku, p.name, b.warehouse_id, w.code, w.name, w.store_id,
                        b.quantity, b.reserved_quantity, b.average_cost, p.min_stock, b.last_movement_at
                 {fromSql}
                 {where.Sql}
                 order by p.name, w.code, b.id
                 {limitClause}
-                """, conn);
-            foreach (var p in where.Parameters) selCmd.Parameters.AddWithValue(p ?? DBNull.Value);
+                """, where.Parameters);
 
             var list = new List<StockBalanceItemResponse>();
-            await using var r = await selCmd.ExecuteReaderAsync(token);
+            await using var r = await batch.ExecuteReaderAsync(token);
+            await r.NextResultAsync(token);
+            await r.ReadAsync(token);
+            var total = r.GetInt64(0);
+            await r.NextResultAsync(token);
             while (await r.ReadAsync(token))
             {
                 var qty = r.GetDecimal(7);
@@ -764,7 +761,7 @@ public static class StockEndpoints
 
     private static async Task<(StockMovementItemResponse[] Items, long Total)> QueryMovementsAsync(
         DbSession db,
-        string tenantId,
+        ITenantContext caller,
         Guid? productId,
         Guid? warehouseId,
         Guid? sourceId,
@@ -778,9 +775,9 @@ public static class StockEndpoints
         bool withCost,
         CancellationToken ct)
     {
-        return await db.ReadAsync(tenantId, async (conn, token) =>
+        return await db.ReadInScopeAsync(caller, async (conn, token) =>
         {
-            var where = new SqlQueryBuilder(" where m.tenant_id = ").BindTenant(tenantId, "m.");
+            var where = new SqlQueryBuilder(" where m.tenant_id = ").BindActiveTenant(caller, "m.");
             if (productId.HasValue) where.Push(" and m.product_id = ").Bind(productId.Value);
             if (warehouseId.HasValue) where.Push(" and m.warehouse_id = ").Bind(warehouseId.Value);
             if (sourceId.HasValue) where.Push(" and m.source_id = ").Bind(sourceId.Value);
@@ -791,12 +788,11 @@ public static class StockEndpoints
             if (toDate.HasValue) where.Push(" and m.occurred_at < ").Bind(new DateTimeOffset(toDate.Value.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)));
             if (ids is not null) where.Push(" and m.id = any(").Bind(ids).Push(")");
 
-            await using var countCmd = new NpgsqlCommand($"select count(*) from stock_movement m {where.Sql}", conn);
-            foreach (var p in where.Parameters) countCmd.Parameters.AddWithValue(p ?? DBNull.Value);
-            var total = (long)(await countCmd.ExecuteScalarAsync(token))!;
+            var countCmd = conn.Sql($"select count(*) from stock_movement m {where.Sql}");
+            var total = (long)(await countCmd.ExecuteScalarAsync([.. where.Parameters], token))!;
 
             var limitClause = paging.HasValue ? $" offset {paging.Value.Offset} limit {paging.Value.Size}" : string.Empty;
-            await using var selCmd = new NpgsqlCommand($"""
+            var selCmd = conn.Sql($"""
                 select m.id, m.product_id, p.sku, p.name, m.warehouse_id, w.code, m.direction, m.reason,
                        m.quantity, m.unit_cost, m.total_cost, m.balance_after, m.average_cost_after,
                        m.source_type, m.source_id, m.reversal_of, m.notes, m.occurred_at, m.created_by
@@ -806,11 +802,10 @@ public static class StockEndpoints
                 {where.Sql}
                 order by m.occurred_at desc, m.id desc
                 {limitClause}
-                """, conn);
-            foreach (var p in where.Parameters) selCmd.Parameters.AddWithValue(p ?? DBNull.Value);
+                """);
 
             var rawList = new List<(Guid Id, StockMovementItemResponse Dto)>();
-            await using (var r = await selCmd.ExecuteReaderAsync(token))
+            await using (var r = await selCmd.ExecuteReaderAsync([.. where.Parameters], cancellationToken: token))
             {
                 while (await r.ReadAsync(token))
                 {
@@ -842,7 +837,7 @@ public static class StockEndpoints
             if (rawList.Count == 0)
                 return ([], total);
 
-            var lotMap = await LoadMovementLotsAsync(conn, tenantId, rawList.Select(x => x.Id).ToArray(), token);
+            var lotMap = await LoadMovementLotsAsync(conn, caller, rawList.Select(x => x.Id).ToArray(), token);
             var finalItems = rawList.Select(x =>
                 lotMap.TryGetValue(x.Id, out var lots) ? x.Dto with { Lots = [.. lots] } : x.Dto).ToArray();
 
@@ -850,19 +845,19 @@ public static class StockEndpoints
         }, ct);
     }
 
-    private static async Task<Dictionary<Guid, List<StockMovementLotItem>>> LoadMovementLotsAsync(NpgsqlConnection conn, string tenantId, Guid[] movementIds, CancellationToken ct)
+    private static async Task<Dictionary<Guid, List<StockMovementLotItem>>> LoadMovementLotsAsync(NpgsqlConnection conn, ITenantContext caller, Guid[] movementIds, CancellationToken ct)
     {
         var map = new Dictionary<Guid, List<StockMovementLotItem>>();
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select ml.movement_id, ml.lot_id, l.code, ml.quantity
             from stock_movement_lot ml
             join stock_lot l on l.company_uuid = ml.company_uuid and l.id = ml.lot_id
-            where ml.tenant_id = public.core_tenant($1) and ml.company_uuid = public.core_company($1) and ml.movement_id = any($2)
+            where ml.tenant_id = $1 and ml.company_uuid = $2
+              and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+              and ml.movement_id = any($3)
             order by ml.movement_id, l.code
-            """, conn);
-        cmd.Parameters.AddWithValue(tenantId);
-        cmd.Parameters.AddWithValue(movementIds);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+            """);
+        await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, movementIds], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             var mid = r.GetGuid(0);

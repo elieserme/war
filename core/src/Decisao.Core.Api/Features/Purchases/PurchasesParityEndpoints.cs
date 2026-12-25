@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Buffers;
 using System.Globalization;
 using System.Text;
@@ -194,10 +195,8 @@ public static partial class PurchasesParityEndpoints
             var termId = order.GetGuid("paymentTermId");
             if (termId.HasValue)
             {
-                await using var cmd = new NpgsqlCommand("select name from active_payment_term where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn);
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                cmd.Parameters.AddWithValue(termId.Value);
-                paymentTermName = await cmd.ExecuteScalarAsync(token) as string;
+                var cmd = conn.Sql("select name from active_payment_term where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and id = $3");
+                paymentTermName = await cmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, termId.Value], token) as string;
             }
 
             return new JsonObject
@@ -228,7 +227,7 @@ public static partial class PurchasesParityEndpoints
             throw ProblemException.Invalid("xml", "Envie o XML da NF-e.");
 
         var parsed = ParseNfeDocument(req.Xml);
-        var preview = await db.ReadAsync(caller.CompanyId, (conn, token) =>
+        var preview = await db.ReadInScopeAsync(caller, (conn, token) =>
             BuildNfePreviewAsync(conn, caller.CompanyId, req.Xml, parsed, token), ct);
 
         return Results.Ok(preview);
@@ -251,12 +250,10 @@ public static partial class PurchasesParityEndpoints
         await using var tx = await db.BeginWriteAsync(caller, ct);
 
         // Duplicate NF-e key check
-        await using (var dupCmd = tx.CreateCommand(
-            "select code from active_purchase_receipt where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and invoice_key = $2 and status <> 'cancelled' limit 1"))
         {
-            dupCmd.Parameters.AddWithValue(caller.CompanyId);
-            dupCmd.Parameters.AddWithValue(note.Key);
-            if (await dupCmd.ExecuteScalarAsync(ct) is string existingCode)
+            var dupCmd = tx.Sql(
+            "select code from active_purchase_receipt where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and invoice_key = $2 and status <> 'cancelled' limit 1");
+            if (await dupCmd.ExecuteScalarAsync([caller.CompanyId, note.Key], ct) is string existingCode)
                 throw ProblemException.Conflict("nfe_already_received", $"Esta nota já está no recebimento {existingCode}.");
         }
 
@@ -264,10 +261,9 @@ public static partial class PurchasesParityEndpoints
         var warehouseId = req.WarehouseId;
         if (warehouseId is null)
         {
-            await using var whCmd = tx.CreateCommand(
-                "select id from active_warehouse where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and is_default order by id limit 1");
-            whCmd.Parameters.AddWithValue(caller.CompanyId);
-            if (await whCmd.ExecuteScalarAsync(ct) is Guid defWh)
+            var whCmd = tx.Sql(
+                "select id from active_warehouse where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and is_default order by id limit 1");
+            if (await whCmd.ExecuteScalarAsync([caller.CompanyId], ct) is Guid defWh)
                 warehouseId = defWh;
             else
                 throw ProblemException.Invalid("warehouseId", "Informe o depósito de destino.");
@@ -414,41 +410,38 @@ public static partial class PurchasesParityEndpoints
         var lookup = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             NfeExistingReceiptResponse? existingReceipt = null;
-            await using (var cmd = new NpgsqlCommand("""
-                select id, code, status
-                from active_purchase_receipt
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and invoice_key = $2 and status <> 'cancelled'
-                order by created_at desc limit 1
-                """, conn))
             {
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                cmd.Parameters.AddWithValue(key);
-                await using var r = await cmd.ExecuteReaderAsync(token);
+                var cmd = conn.Sql("""
+                    select id, code, status
+                    from active_purchase_receipt
+                    where tenant_id = $1 and company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and invoice_key = $3 and status <> 'cancelled'
+                    order by created_at desc limit 1
+                    """);
+                await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, key], cancellationToken: token);
                 if (await r.ReadAsync(token))
                     existingReceipt = new NfeExistingReceiptResponse(r.GetGuid(0), r.GetString(1), r.GetString(2));
             }
 
             string? storedXmlPath = null;
-            await using (var cmd = new NpgsqlCommand("""
-                select xml_path
-                from fiscal_document
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and access_key = $2 and xml_path is not null
-                order by created_at desc limit 1
-                """, conn))
             {
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                cmd.Parameters.AddWithValue(key);
-                storedXmlPath = await cmd.ExecuteScalarAsync(token) as string;
+                var cmd = conn.Sql("""
+                    select xml_path
+                    from fiscal_document
+                    where tenant_id = $1 and company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and access_key = $3 and xml_path is not null
+                    order by created_at desc limit 1
+                    """);
+                storedXmlPath = await cmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, key], token) as string;
             }
 
             Guid? supplierId = null;
             string? supplierName = null;
-            await using (var cmd = new NpgsqlCommand(
-                "select id, name from active_partner where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and document = $2 limit 1", conn))
             {
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                cmd.Parameters.AddWithValue(emitterCnpj);
-                await using var r = await cmd.ExecuteReaderAsync(token);
+                var cmd = conn.Sql("select id, name from active_partner where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and document = $3 limit 1");
+                await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, emitterCnpj], cancellationToken: token);
                 if (await r.ReadAsync(token))
                 {
                     supplierId = r.GetGuid(0);
@@ -467,7 +460,7 @@ public static partial class PurchasesParityEndpoints
             {
                 var xmlText = Encoding.UTF8.GetString(xmlBytes);
                 var parsed = ParseNfeDocument(xmlText);
-                var preview = await db.ReadAsync(caller.CompanyId, (conn, token) =>
+                var preview = await db.ReadInScopeAsync(caller, (conn, token) =>
                     BuildNfePreviewAsync(conn, caller.CompanyId, xmlText, parsed, token), ct);
                 return Results.Ok(preview);
             }
@@ -640,12 +633,9 @@ public static partial class PurchasesParityEndpoints
         Guid? partnerId = null;
         string? partnerName = null;
         var isSupplier = false;
-        await using (var cmd = new NpgsqlCommand(
-            "select id, name, is_supplier from active_partner where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and document = $2 limit 1", conn, tx))
         {
-            cmd.Parameters.AddWithValue(tenantId);
-            cmd.Parameters.AddWithValue(supplierDoc);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = conn.Sql("select id, name, is_supplier from active_partner where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and document = $2 limit 1", tx);
+            await using var r = await cmd.ExecuteReaderAsync([tenantId, supplierDoc], cancellationToken: ct);
             if (await r.ReadAsync(ct))
             {
                 partnerId = r.GetGuid(0);
@@ -655,16 +645,15 @@ public static partial class PurchasesParityEndpoints
         }
 
         NfeExistingReceiptResponse? existingReceipt = null;
-        await using (var cmd = new NpgsqlCommand("""
-            select id, code, status
-            from active_purchase_receipt
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and invoice_key = $2 and status <> 'cancelled'
-            order by created_at desc limit 1
-            """, conn, tx))
         {
-            cmd.Parameters.AddWithValue(tenantId);
-            cmd.Parameters.AddWithValue(note.Key);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = conn.Sql("""
+                select id, code, status
+                from active_purchase_receipt
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and invoice_key = $2 and status <> 'cancelled'
+                order by created_at desc limit 1
+                """, tx);
+            await using var r = await cmd.ExecuteReaderAsync([tenantId, note.Key], cancellationToken: ct);
             if (await r.ReadAsync(ct))
                 existingReceipt = new NfeExistingReceiptResponse(r.GetGuid(0), r.GetString(1), r.GetString(2));
         }
@@ -682,15 +671,14 @@ public static partial class PurchasesParityEndpoints
 
         if (barcodes.Length > 0)
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select p.id, p.name, p.sku, p.barcode, p.sale_price, coalesce(u.code, 'UN')
                 from active_product p
                 left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
-                where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.active and p.deleted_at is null and p.barcode = any($2)
-                """, conn, tx);
-            cmd.Parameters.AddWithValue(tenantId);
-            cmd.Parameters.AddWithValue(barcodes);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+                where (p.tenant_id, p.company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and p.active and p.deleted_at is null and p.barcode = any($2)
+                """, tx);
+            await using var r = await cmd.ExecuteReaderAsync([tenantId, barcodes], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 var p = ReadMatchedProduct(r);
@@ -701,20 +689,18 @@ public static partial class PurchasesParityEndpoints
 
         if (partnerId.HasValue && descriptionsLower.Length > 0)
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select p.id, p.name, p.sku, p.barcode, p.sale_price, coalesce(u.code, 'UN'), lower(ri.description)
                 from active_product p
                 left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
                 join active_purchase_receipt_item ri on ri.company_uuid = p.company_uuid and ri.product_id = p.id
                 join active_purchase_receipt r on r.company_uuid = ri.company_uuid and r.id = ri.receipt_id
-                where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.active and p.deleted_at is null and r.supplier_id = $2 and r.status <> 'cancelled'
+                where (p.tenant_id, p.company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and p.active and p.deleted_at is null and r.supplier_id = $2 and r.status <> 'cancelled'
                   and lower(ri.description) = any($3)
                 order by r.created_at desc
-                """, conn, tx);
-            cmd.Parameters.AddWithValue(tenantId);
-            cmd.Parameters.AddWithValue(partnerId.Value);
-            cmd.Parameters.AddWithValue(descriptionsLower);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+                """, tx);
+            await using var r = await cmd.ExecuteReaderAsync([tenantId, partnerId.Value, descriptionsLower], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 var p = ReadMatchedProduct(r);
@@ -725,19 +711,17 @@ public static partial class PurchasesParityEndpoints
 
         if (partnerId.HasValue && rawCodes.Length > 0)
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select p.id, p.name, p.sku, p.barcode, p.sale_price, coalesce(u.code, 'UN'), oi.supplier_sku
                 from active_product p
                 left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
                 join active_purchase_order_item oi on oi.company_uuid = p.company_uuid and oi.product_id = p.id
                 join active_purchase_order o on o.company_uuid = oi.company_uuid and o.id = oi.purchase_order_id
-                where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.active and p.deleted_at is null and o.supplier_id = $2 and oi.supplier_sku = any($3)
+                where (p.tenant_id, p.company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and p.active and p.deleted_at is null and o.supplier_id = $2 and oi.supplier_sku = any($3)
                 order by o.created_at desc
-                """, conn, tx);
-            cmd.Parameters.AddWithValue(tenantId);
-            cmd.Parameters.AddWithValue(partnerId.Value);
-            cmd.Parameters.AddWithValue(rawCodes);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+                """, tx);
+            await using var r = await cmd.ExecuteReaderAsync([tenantId, partnerId.Value, rawCodes], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 var p = ReadMatchedProduct(r);
@@ -838,12 +822,10 @@ public static partial class PurchasesParityEndpoints
             return givenSupplierId.Value;
 
         var document = emit.Document();
-        await using (var lockCmd = tx.CreateCommand(
-            "select id from active_partner where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and document = $2 for update"))
         {
-            lockCmd.Parameters.AddWithValue(caller.CompanyId);
-            lockCmd.Parameters.AddWithValue(document);
-            if (await lockCmd.ExecuteScalarAsync(ct) is Guid existingId)
+            var lockCmd = tx.Sql(
+            "select id from active_partner where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and document = $2 for update");
+            if (await lockCmd.ExecuteScalarAsync([caller.CompanyId, document], ct) is Guid existingId)
             {
                 var existing = await GenericCrudEngine.FindRecordAsync(
                     tx.Connection, tx.Transaction, caller.CompanyId, PartnersEndpoints.PartnerSpec, existingId, true, ct)!;
@@ -927,10 +909,8 @@ public static partial class PurchasesParityEndpoints
         string? barcode = null;
         if (det.ValidGtin() is { } gtin && !usedBarcodes.Contains(gtin))
         {
-            await using var bCmd = tx.CreateCommand("select exists (select 1 from active_product where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and barcode = $2)");
-            bCmd.Parameters.AddWithValue(tx.TenantId);
-            bCmd.Parameters.AddWithValue(gtin);
-            if (!(bool)(await bCmd.ExecuteScalarAsync(ct))!)
+            var bCmd = tx.Sql("select exists (select 1 from active_product where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and barcode = $2)");
+            if (!(bool)(await bCmd.ExecuteScalarAsync([tx.TenantId, gtin], ct))!)
             {
                 barcode = gtin;
                 usedBarcodes.Add(gtin);
@@ -974,10 +954,8 @@ public static partial class PurchasesParityEndpoints
         async Task<bool> TakenAsync(string candidate)
         {
             if (usedSkus.Contains(candidate)) return true;
-            await using var cmd = tx.CreateCommand("select exists (select 1 from active_product where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and sku = $2)");
-            cmd.Parameters.AddWithValue(tx.TenantId);
-            cmd.Parameters.AddWithValue(candidate);
-            return (bool)(await cmd.ExecuteScalarAsync(ct))!;
+            var cmd = tx.Sql("select exists (select 1 from active_product where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and sku = $2)");
+            return (bool)(await cmd.ExecuteScalarAsync([tx.TenantId, candidate], ct))!;
         }
 
         if (!string.IsNullOrWhiteSpace(givenSku))
@@ -1012,10 +990,8 @@ public static partial class PurchasesParityEndpoints
     {
         if (det.Lots.Count == 0) return "[]";
 
-        await using var cmd = tx.CreateCommand("select tracking from active_product where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2");
-        cmd.Parameters.AddWithValue(tx.TenantId);
-        cmd.Parameters.AddWithValue(productId);
-        if (await cmd.ExecuteScalarAsync(ct) as string != "lot") return "[]";
+        var cmd = tx.Sql("select tracking from active_product where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2");
+        if (await cmd.ExecuteScalarAsync([tx.TenantId, productId], ct) as string != "lot") return "[]";
 
         var parsed = new List<(string Code, decimal Qty, string? Mfg, string? Exp)>(det.Lots.Count);
         var sum = 0m;
@@ -1055,15 +1031,14 @@ public static partial class PurchasesParityEndpoints
         CancellationToken ct)
     {
         var units = new Dictionary<string, Guid>(StringComparer.Ordinal);
-        await using var cmd = new NpgsqlCommand("select id, code from active_unit where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)", conn, tx);
-        cmd.Parameters.AddWithValue(tenantId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var cmd = conn.Sql("select id, code from active_unit where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)", tx);
+        await using var r = await cmd.ExecuteReaderAsync([tenantId], cancellationToken: ct);
         while (await r.ReadAsync(ct))
             units[r.GetString(1).Trim().ToUpperInvariant()] = r.GetGuid(0);
         return units;
     }
 
-    private static NfeMatchedProductResponse ReadMatchedProduct(NpgsqlDataReader r) => new(
+    private static NfeMatchedProductResponse ReadMatchedProduct(DbDataReader r) => new(
         Id: r.GetGuid(0),
         Name: r.GetString(1),
         Sku: r.GetString(2),

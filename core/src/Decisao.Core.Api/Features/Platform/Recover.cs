@@ -3,7 +3,6 @@ using Decisao.Core.Api.Features.Auth;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Platform;
 
@@ -21,21 +20,18 @@ public static partial class PlatformAuthAccountsEndpoints
         var result = await db.WriteGlobalAsync(async (conn, tx, token) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var lookup = new NpgsqlCommand("""
+            var lookup = conn.Sql("""
                 select email, role, partner_id, totp_recovery_codes
                 from platform_account
                 where id = $1 and mfa_challenge = $2 and status = 'active'
                   and totp_enabled_at is not null and pending_totp_secret is null
                   and (locked_until is null or locked_until <= $3)
                 for update
-                """, conn, tx);
-            lookup.Parameters.AddWithValue(claims.UserId);
-            lookup.Parameters.AddWithValue(previous);
-            lookup.Parameters.AddWithValue(now);
+                """, tx);
             string email, role;
             Guid? partner;
             string[] codes;
-            await using (var reader = await lookup.ExecuteReaderAsync(token))
+            await using (var reader = await lookup.ExecuteReaderAsync([claims.UserId, previous, now], cancellationToken: token))
             {
                 if (!await reader.ReadAsync(token))
                     throw ProblemException.Unauthorized("token_invalid", "Entre de novo.");
@@ -48,35 +44,26 @@ public static partial class PlatformAuthAccountsEndpoints
             var hash = AuthParityEndpoints.HashRecoveryCode(code);
             if (!codes.Contains(hash, StringComparer.Ordinal))
             {
-                await using var fail = new NpgsqlCommand("""
+                var fail = conn.Sql("""
                     update platform_account
                     set failed_login_count = (failed_login_count + 1) % $1,
                         locked_until = case when failed_login_count + 1 >= $1 then $2 else null end,
                         updated_at = $3 where id = $4
-                    """, conn, tx);
-                fail.Parameters.AddWithValue(PlatformShared.MaxFailedLogins);
-                fail.Parameters.AddWithValue(now.AddMinutes(15));
-                fail.Parameters.AddWithValue(now);
-                fail.Parameters.AddWithValue(claims.UserId);
-                await fail.ExecuteNonQueryAsync(token);
+                    """, tx);
+                await fail.ExecuteAsync([PlatformShared.MaxFailedLogins, now.AddMinutes(15), now, claims.UserId], token);
                 return (JsonObject?)null;
             }
 
             // A chave anterior continua ativa se a configuração do novo autenticador for abandonada.
             var secret = TotpHelper.GenerateSecretBase32();
             var next = Guid.CreateVersion7();
-            await using var save = new NpgsqlCommand("""
+            var save = conn.Sql("""
                 update platform_account
                 set pending_totp_secret = $1, mfa_challenge = $2,
                     totp_recovery_codes = array_remove(totp_recovery_codes, $3), updated_at = $4
                 where id = $5
-                """, conn, tx);
-            save.Parameters.AddWithValue(sealer.SealString(secret));
-            save.Parameters.AddWithValue(next);
-            save.Parameters.AddWithValue(hash);
-            save.Parameters.AddWithValue(now);
-            save.Parameters.AddWithValue(claims.UserId);
-            await save.ExecuteNonQueryAsync(token);
+                """, tx);
+            await save.ExecuteAsync([sealer.SealString(secret), next, hash, now, claims.UserId], token);
             var caller = new PlatformCaller(claims.UserId, email, role, partner, null, PlatformShared.ClientIp(ctx));
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "mfa.recovery.started", "account", claims.UserId.ToString(), null, now, token);
             var expiry = now.AddMinutes(5);

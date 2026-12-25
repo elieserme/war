@@ -1,9 +1,9 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Stock;
 
@@ -235,16 +235,15 @@ public static class StockService
     {
         var map = new Dictionary<Guid, List<LotQty>>();
         if (movementIds.Length == 0) return map;
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             select ml.movement_id, l.code, ml.quantity
             from stock_movement_lot ml
             join stock_lot l on l.company_uuid = ml.company_uuid and l.id = ml.lot_id
-            where ml.tenant_id = public.core_tenant($1) and ml.company_uuid = public.core_company($1) and ml.movement_id = any($2)
+            where (ml.tenant_id, ml.company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+              and ml.movement_id = any($2)
             order by ml.movement_id, l.code
             """);
-        cmd.Parameters.AddWithValue(tx.TenantId);
-        cmd.Parameters.AddWithValue(movementIds);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await using var r = await cmd.ExecuteReaderAsync([tx.TenantId, movementIds], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             var mid = r.GetGuid(0);
@@ -259,9 +258,8 @@ public static class StockService
 
     public static async Task<bool> IsNegativeStockAllowedAsync(DbWriteTx tx, CancellationToken ct)
     {
-        await using var cmd = tx.CreateCommand("select settings from public.company where id = $1");
-        cmd.Parameters.AddWithValue(tx.TenantId);
-        var raw = await cmd.ExecuteScalarAsync(ct) as string;
+        var cmd = tx.Sql("select settings from public.company where id = $1");
+        var raw = await cmd.ExecuteScalarAsync([tx.TenantId], ct) as string;
         if (string.IsNullOrWhiteSpace(raw)) return false;
         try
         {
@@ -282,15 +280,14 @@ public static class StockService
         var map = new Dictionary<Guid, ProductStockInfo>(unique.Length);
         if (unique.Length == 0) return map;
 
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             select id, sku, kind, controls_stock, cost_price, tracking
             from active_product
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2)
+            where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+              and id = any($2)
             """);
-        cmd.Parameters.AddWithValue(tx.TenantId);
-        cmd.Parameters.AddWithValue(unique);
 
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await using var r = await cmd.ExecuteReaderAsync([tx.TenantId, unique], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             var info = new ProductStockInfo(
@@ -310,10 +307,8 @@ public static class StockService
         if (warehouseId is null)
             throw ProblemException.Invalid(field, "Depósito não encontrado.");
 
-        await using var cmd = tx.CreateCommand("select active from active_warehouse where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2");
-        cmd.Parameters.AddWithValue(tx.TenantId);
-        cmd.Parameters.AddWithValue(warehouseId.Value);
-        var result = await cmd.ExecuteScalarAsync(ct);
+        var cmd = tx.Sql("select active from active_warehouse where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2");
+        var result = await cmd.ExecuteScalarAsync([tx.TenantId, warehouseId.Value], ct);
         if (result is not bool active)
             throw ProblemException.Invalid(field, "Depósito não encontrado.");
         if (!active)
@@ -340,17 +335,14 @@ public static class StockService
         if (sorted.Length == 1)
         {
             var key = sorted[0];
-            await using var cmd = tx.CreateCommand("""
+            var cmd = tx.Sql("""
                 select id, product_id, warehouse_id, quantity, reserved_quantity, average_cost
                 from stock_balance
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
                   and warehouse_id = $2 and product_id = $3
                 for update
                 """);
-            cmd.Parameters.AddWithValue(tx.TenantId);
-            cmd.Parameters.AddWithValue(key.WarehouseId);
-            cmd.Parameters.AddWithValue(key.ProductId);
-            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            await using var reader = await cmd.ExecuteReaderAsync([tx.TenantId, key.WarehouseId, key.ProductId], cancellationToken: ct);
             if (await reader.ReadAsync(ct))
             {
                 result.Add(key, ReadBalance(reader));
@@ -369,40 +361,30 @@ public static class StockService
         }
 
         // ON CONFLICT covers concurrent creation after the existence check.
-        await using (var ins = tx.CreateCommand("""
+        await tx.Sql("""
             insert into stock_balance (company_uuid, id, product_id, warehouse_id, quantity, reserved_quantity, average_cost, updated_at)
-            select (select public.core_company($1)), n.id, n.product_id, n.warehouse_id, 0, 0, 0, now()
+            select c.company_uuid, n.id, n.product_id, n.warehouse_id, 0, 0, 0, now()
             from unnest($2::uuid[], $3::uuid[], $4::uuid[]) with ordinality as n(id, product_id, warehouse_id, position)
+            join public.company c on c.id = $1 and c.deleted_at is null
             where not exists (
                 select 1 from stock_balance existing
-                where existing.tenant_id = (select public.core_tenant($1))
-                  and existing.company_uuid = (select public.core_company($1))
+                where existing.tenant_id = c.tenant_id and existing.company_uuid = c.company_uuid
                   and existing.product_id = n.product_id and existing.warehouse_id = n.warehouse_id)
             order by n.position
             on conflict (company_uuid, product_id, warehouse_id) do nothing
-            """))
-        {
-            ins.Parameters.AddWithValue(tx.TenantId);
-            ins.Parameters.AddWithValue(freshIds);
-            ins.Parameters.AddWithValue(products);
-            ins.Parameters.AddWithValue(warehouses);
-            await ins.ExecuteNonQueryAsync(ct);
-        }
+            """).ExecuteAsync([tx.TenantId, freshIds, products, warehouses], ct);
 
-        await using var sel = tx.CreateCommand("""
+        var sel = tx.Sql("""
             select b.id, b.product_id, b.warehouse_id, b.quantity, b.reserved_quantity, b.average_cost
             from stock_balance b
             join unnest($2::uuid[], $3::uuid[]) as k(warehouse_id, product_id)
               on b.warehouse_id = k.warehouse_id and b.product_id = k.product_id
-            where b.tenant_id = public.core_tenant($1) and b.company_uuid = public.core_company($1)
+            where (b.tenant_id, b.company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
             order by b.warehouse_id, b.product_id
             for update
             """);
-        sel.Parameters.AddWithValue(tx.TenantId);
-        sel.Parameters.AddWithValue(warehouses);
-        sel.Parameters.AddWithValue(products);
 
-        await using var r = await sel.ExecuteReaderAsync(ct);
+        await using var r = await sel.ExecuteReaderAsync([tx.TenantId, warehouses, products], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             var row = ReadBalance(r);
@@ -412,7 +394,7 @@ public static class StockService
         return result;
     }
 
-    private static StockBalanceRow ReadBalance(NpgsqlDataReader r) => new()
+    private static StockBalanceRow ReadBalance(DbDataReader r) => new()
     {
         Id = r.GetGuid(0),
         ProductId = r.GetGuid(1),
@@ -591,18 +573,15 @@ public static class StockService
         }
 
         var found = new Dictionary<(Guid ProductId, string Code), LotRow>();
-        await using (var findCmd = tx.CreateCommand("""
-            select l.id, l.product_id, l.kind, l.code, l.expiration_date
-            from stock_lot l
-            join unnest($2::uuid[], $3::text[]) as k(product_id, code)
-              on l.product_id = k.product_id and l.code = k.code
-            where l.tenant_id = public.core_tenant($1) and l.company_uuid = public.core_company($1)
-            """))
         {
-            findCmd.Parameters.AddWithValue(tx.TenantId);
-            findCmd.Parameters.AddWithValue(reqProducts.ToArray());
-            findCmd.Parameters.AddWithValue(reqCodes.ToArray());
-            await using var r = await findCmd.ExecuteReaderAsync(ct);
+            var findCmd = tx.Sql("""
+                select l.id, l.product_id, l.kind, l.code, l.expiration_date
+                from stock_lot l
+                join unnest($2::uuid[], $3::text[]) as k(product_id, code)
+                  on l.product_id = k.product_id and l.code = k.code
+                where (l.tenant_id, l.company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                """);
+            await using var r = await findCmd.ExecuteReaderAsync([tx.TenantId, reqProducts.ToArray(), reqCodes.ToArray()], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 var row = new LotRow
@@ -617,8 +596,8 @@ public static class StockService
             }
         }
 
-        await using (var upsertBatch = new NpgsqlBatch(tx.Connection, tx.Transaction))
         {
+            var upsertBatch = new PgWriteBatch(tx);
             foreach (var w in work)
             {
                 for (var i = 0; i < w.Lots.Count; i++)
@@ -641,20 +620,20 @@ public static class StockService
                         };
                         found[key] = lot;
 
-                        var ins = new NpgsqlBatchCommand("""
+                        upsertBatch.Add("""
                             insert into stock_lot (company_uuid, id, product_id, kind, code, expiration_date, manufacturing_date, created_at, created_by, updated_at)
                             values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $9, $8)
-                            """);
-                        ins.Parameters.AddWithValue(tx.TenantId);
-                        ins.Parameters.AddWithValue(lot.Id);
-                        ins.Parameters.AddWithValue(lot.ProductId);
-                        ins.Parameters.AddWithValue(lot.Kind);
-                        ins.Parameters.AddWithValue(lot.Code);
-                        ins.Parameters.AddWithValue(l.Expiration.HasValue ? (object)l.Expiration.Value : DBNull.Value);
-                        ins.Parameters.AddWithValue(l.Manufacturing.HasValue ? (object)l.Manufacturing.Value : DBNull.Value);
-                        ins.Parameters.AddWithValue(tx.Now);
-                        ins.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-                        upsertBatch.BatchCommands.Add(ins);
+                            """, [
+                            tx.TenantId,
+                            lot.Id,
+                            lot.ProductId,
+                            lot.Kind,
+                            lot.Code,
+                            l.Expiration.HasValue ? (object)l.Expiration.Value : DBNull.Value,
+                            l.Manufacturing.HasValue ? (object)l.Manufacturing.Value : DBNull.Value,
+                            tx.Now,
+                            tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId
+                        ]);
                         continue;
                     }
 
@@ -667,59 +646,56 @@ public static class StockService
                     if (l.Expiration.HasValue && !lot.Expiration.HasValue)
                         lot.Expiration = l.Expiration;
 
-                    var upd = new NpgsqlBatchCommand("""
+                    upsertBatch.Add("""
                         update stock_lot
                         set expiration_date = coalesce(expiration_date, $3),
                             manufacturing_date = coalesce(manufacturing_date, $4),
                             updated_at = $5
-                        where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
-                        """);
-                    upd.Parameters.AddWithValue(tx.TenantId);
-                    upd.Parameters.AddWithValue(lot.Id);
-                    upd.Parameters.AddWithValue(l.Expiration.HasValue ? (object)l.Expiration.Value : DBNull.Value);
-                    upd.Parameters.AddWithValue(l.Manufacturing.HasValue ? (object)l.Manufacturing.Value : DBNull.Value);
-                    upd.Parameters.AddWithValue(tx.Now);
-                    upsertBatch.BatchCommands.Add(upd);
+                        where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                          and id = $2
+                        """, [
+                        tx.TenantId,
+                        lot.Id,
+                        l.Expiration.HasValue ? (object)l.Expiration.Value : DBNull.Value,
+                        l.Manufacturing.HasValue ? (object)l.Manufacturing.Value : DBNull.Value,
+                        tx.Now
+                    ]);
                 }
             }
-            if (upsertBatch.BatchCommands.Count > 0)
-                await upsertBatch.ExecuteNonQueryAsync(ct);
+            if (upsertBatch.Count > 0)
+                await upsertBatch.ExecuteAsync(ct);
         }
 
         // Insert missing stock_lot_balance rows & lock in sorted lot_id order
         var lotIds = work.SelectMany(w => w.Lots.Select(l => found[(w.Product.Id, l.Code)].Id)).Distinct().OrderBy(id => id).ToArray();
         var productByLot = found.Values.ToDictionary(l => l.Id, l => l.ProductId);
 
-        await using (var insBal = tx.CreateCommand("""
+        await tx.Sql("""
             insert into stock_lot_balance (company_uuid, id, lot_id, product_id, warehouse_id, quantity, updated_at)
-            select public.core_company($1), n.id, n.lot_id, n.product_id, $5, 0, $6
+            select (select public.core_company($1)), n.id, n.lot_id, n.product_id, $5, 0, $6
             from unnest($2::uuid[], $3::uuid[], $4::uuid[]) with ordinality as n(id, lot_id, product_id, pos)
             order by n.pos
             on conflict (company_uuid, lot_id, warehouse_id) do nothing
-            """))
-        {
-            insBal.Parameters.AddWithValue(tx.TenantId);
-            insBal.Parameters.AddWithValue(lotIds.Select(_ => Guid.CreateVersion7()).ToArray());
-            insBal.Parameters.AddWithValue(lotIds);
-            insBal.Parameters.AddWithValue(lotIds.Select(id => productByLot[id]).ToArray());
-            insBal.Parameters.AddWithValue(warehouseId);
-            insBal.Parameters.AddWithValue(tx.Now);
-            await insBal.ExecuteNonQueryAsync(ct);
-        }
+            """).ExecuteAsync([
+            tx.TenantId,
+            lotIds.Select(_ => Guid.CreateVersion7()).ToArray(),
+            lotIds,
+            lotIds.Select(id => productByLot[id]).ToArray(),
+            warehouseId,
+            tx.Now
+        ], ct);
 
         var lotBalances = new Dictionary<Guid, LotBalanceRow>(lotIds.Length);
-        await using (var lockBal = tx.CreateCommand("""
-            select id, lot_id, quantity
-            from stock_lot_balance
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and warehouse_id = $2 and lot_id = any($3)
-            order by lot_id
-            for update
-            """))
         {
-            lockBal.Parameters.AddWithValue(tx.TenantId);
-            lockBal.Parameters.AddWithValue(warehouseId);
-            lockBal.Parameters.AddWithValue(lotIds);
-            await using var r = await lockBal.ExecuteReaderAsync(ct);
+            var lockBal = tx.Sql("""
+                select id, lot_id, quantity
+                from stock_lot_balance
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and warehouse_id = $2 and lot_id = any($3)
+                order by lot_id
+                for update
+                """);
+            await using var r = await lockBal.ExecuteReaderAsync([tx.TenantId, warehouseId, lotIds], cancellationToken: ct);
             while (await r.ReadAsync(ct))
                 lotBalances[r.GetGuid(1)] = new LotBalanceRow { Id = r.GetGuid(0), Quantity = r.GetDecimal(2) };
         }
@@ -735,22 +711,21 @@ public static class StockService
                 .ToArray();
             if (serialIds.Length > 0)
             {
-                await using var serCmd = tx.CreateCommand("""
+                var serCmd = tx.Sql("""
                     select lot_id
                     from stock_lot_balance
-                    where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and lot_id = any($2)
+                    where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                      and lot_id = any($2)
                     group by lot_id
                     having sum(quantity) > 0
                     """);
-                serCmd.Parameters.AddWithValue(tx.TenantId);
-                serCmd.Parameters.AddWithValue(serialIds);
-                await using var r = await serCmd.ExecuteReaderAsync(ct);
+                await using var r = await serCmd.ExecuteReaderAsync([tx.TenantId, serialIds], cancellationToken: ct);
                 while (await r.ReadAsync(ct)) inStockSerials.Add(r.GetGuid(0));
             }
         }
 
         var lotShortages = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        await using var moveBatch = new NpgsqlBatch(tx.Connection, tx.Transaction);
+        var moveBatch = new PgWriteBatch(tx);
 
         foreach (var w in work)
         {
@@ -777,16 +752,10 @@ public static class StockService
                     bal.Quantity = Scale(bal.Quantity - l.Quantity, 4);
                 }
 
-                var insMl = new NpgsqlBatchCommand("""
+                moveBatch.Add("""
                     insert into stock_movement_lot (company_uuid, id, movement_id, lot_id, quantity)
                     values (public.core_company($1), $2, $3, $4, $5)
-                    """);
-                insMl.Parameters.AddWithValue(tx.TenantId);
-                insMl.Parameters.AddWithValue(Guid.CreateVersion7());
-                insMl.Parameters.AddWithValue(w.MovementId);
-                insMl.Parameters.AddWithValue(lot.Id);
-                insMl.Parameters.AddWithValue(l.Quantity);
-                moveBatch.BatchCommands.Add(insMl);
+                    """, [tx.TenantId, Guid.CreateVersion7(), w.MovementId, lot.Id, l.Quantity]);
             }
         }
 
@@ -795,15 +764,10 @@ public static class StockService
 
         foreach (var bal in lotBalances.Values)
         {
-            var updBal = new NpgsqlBatchCommand("update stock_lot_balance set quantity = $3, updated_at = $4 where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2");
-            updBal.Parameters.AddWithValue(tx.TenantId);
-            updBal.Parameters.AddWithValue(bal.Id);
-            updBal.Parameters.AddWithValue(bal.Quantity);
-            updBal.Parameters.AddWithValue(tx.Now);
-            moveBatch.BatchCommands.Add(updBal);
+            moveBatch.Add("update stock_lot_balance set quantity = $3, updated_at = $4 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2", [tx.TenantId, bal.Id, bal.Quantity, tx.Now]);
         }
 
-        await moveBatch.ExecuteNonQueryAsync(ct);
+        await moveBatch.ExecuteAsync(ct);
     }
 
     public static async Task ReserveAsync(DbWriteTx tx, Guid warehouseId, IReadOnlyList<StockLine> lines, CancellationToken ct)
@@ -856,17 +820,12 @@ public static class StockService
 
     private static async Task WriteReservedAsync(DbWriteTx tx, IEnumerable<StockBalanceRow> balances, CancellationToken ct)
     {
-        await using var batch = new NpgsqlBatch(tx.Connection, tx.Transaction);
+        var batch = new PgWriteBatch(tx);
         foreach (var bal in balances)
         {
-            var cmd = new NpgsqlBatchCommand("update stock_balance set reserved_quantity = $1, updated_at = $2 where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3) and id = $4");
-            cmd.Parameters.AddWithValue(bal.Reserved);
-            cmd.Parameters.AddWithValue(tx.Now);
-            cmd.Parameters.AddWithValue(tx.TenantId);
-            cmd.Parameters.AddWithValue(bal.Id);
-            batch.BatchCommands.Add(cmd);
+            batch.Add("update stock_balance set reserved_quantity = $1, updated_at = $2 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $3 and deleted_at is null) and id = $4", [bal.Reserved, tx.Now, tx.TenantId, bal.Id]);
         }
-        await batch.ExecuteNonQueryAsync(ct);
+        await batch.ExecuteAsync(ct);
     }
 
     private static async Task RecomputeProductAverageCostsAsync(DbWriteTx tx, Dictionary<Guid, decimal> fallbacks, CancellationToken ct)
@@ -875,24 +834,21 @@ public static class StockService
         var averages = new Dictionary<Guid, decimal>(fallbacks);
 
         // Lock products in deterministic id order
-        await using (var lockCmd = tx.CreateCommand("select id from active_product where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2) order by id for no key update"))
         {
-            lockCmd.Parameters.AddWithValue(tx.TenantId);
-            lockCmd.Parameters.AddWithValue(ids);
-            await using var lr = await lockCmd.ExecuteReaderAsync(ct);
+            var lockCmd = tx.Sql("select id from active_product where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = any($2) order by id for no key update");
+            await using var lr = await lockCmd.ExecuteReaderAsync([tx.TenantId, ids], cancellationToken: ct);
             while (await lr.ReadAsync(ct)) { }
         }
 
-        await using (var sumCmd = tx.CreateCommand("""
-            select product_id, sum(quantity * average_cost), sum(quantity)
-            from stock_balance
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and product_id = any($2) and quantity > 0
-            group by product_id
-            """))
         {
-            sumCmd.Parameters.AddWithValue(tx.TenantId);
-            sumCmd.Parameters.AddWithValue(ids);
-            await using var r = await sumCmd.ExecuteReaderAsync(ct);
+            var sumCmd = tx.Sql("""
+                select product_id, sum(quantity * average_cost), sum(quantity)
+                from stock_balance
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and product_id = any($2) and quantity > 0
+                group by product_id
+                """);
+            await using var r = await sumCmd.ExecuteReaderAsync([tx.TenantId, ids], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 if (!r.IsDBNull(1) && !r.IsDBNull(2))
@@ -905,35 +861,26 @@ public static class StockService
             }
         }
 
-        var changedIds = new List<Guid>(averages.Count);
-        await using (var batch = new NpgsqlBatch(tx.Connection, tx.Transaction))
+        var changedIds = new HashSet<Guid>();
+        var update = tx.Sql("""
+            update active_product p
+            set average_cost = v.cost, updated_at = $1, updated_by = $2
+            from unnest($4::uuid[], $5::numeric[]) as v(id, cost)
+            where (p.tenant_id, p.company_uuid) = (select tenant_id, company_uuid from public.company where id = $3 and deleted_at is null)
+              and p.id = v.id and p.average_cost is distinct from v.cost
+            returning p.id
+            """);
+        await using (var reader = await update.ExecuteReaderAsync([
+            tx.Now, tx.ActorId == Guid.Empty ? null : tx.ActorId, tx.TenantId,
+            averages.Keys.ToArray(), averages.Values.ToArray()
+        ], cancellationToken: ct))
         {
-            foreach (var (pid, avg) in averages)
-            {
-                var upd = new NpgsqlBatchCommand("""
-                    update active_product
-                    set average_cost = $1, updated_at = $2, updated_by = $3
-                    where tenant_id = public.core_tenant($4) and company_uuid = public.core_company($4) and id = $5 and average_cost is distinct from $1
-                    returning id
-                    """);
-                upd.Parameters.AddWithValue(avg);
-                upd.Parameters.AddWithValue(tx.Now);
-                upd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-                upd.Parameters.AddWithValue(tx.TenantId);
-                upd.Parameters.AddWithValue(pid);
-                batch.BatchCommands.Add(upd);
-            }
-            await using var reader = await batch.ExecuteReaderAsync(ct);
-            do
-            {
-                while (await reader.ReadAsync(ct))
-                    changedIds.Add(reader.GetGuid(0));
-            }
-            while (await reader.NextResultAsync(ct));
+            while (await reader.ReadAsync(ct)) changedIds.Add(reader.GetGuid(0));
         }
 
-        foreach (var pid in changedIds)
+        foreach (var pid in averages.Keys)
         {
+            if (!changedIds.Contains(pid)) continue;
             var rec = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, tx.TenantId, Decisao.Core.Api.Features.Registers.ProductsEndpoints.ProductSpec, pid, false, ct);
             if (rec is not null)
                 await tx.AuditAsync("Product", pid, AuditRevType.Update, GenericCrudEngine.BuildSnapshotJson(rec), ct);

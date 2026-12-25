@@ -4,7 +4,6 @@ using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
 using Decisao.Core.Api.Infrastructure.Storage;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Registers;
 
@@ -38,6 +37,7 @@ public static class RegistersEndpoints
     {
         Entity = "Color",
         Table = "color",
+        RowSecurity = true,
         Permission = "colors",
         Fields =
         [
@@ -51,6 +51,7 @@ public static class RegistersEndpoints
     {
         Entity = "Unit",
         Table = "unit",
+        RowSecurity = true,
         Permission = "units",
         Fields =
         [
@@ -65,6 +66,7 @@ public static class RegistersEndpoints
     {
         Entity = "Brand",
         Table = "brand",
+        RowSecurity = true,
         Permission = "brands",
         Fields = [new("name", "name", ColumnKind.Text, NotBlank: true, MaxLength: 255, Transform: TrimUpper)],
         Children =
@@ -126,6 +128,7 @@ public static class RegistersEndpoints
     {
         Entity = "ProductCategory",
         Table = "product_category",
+        RowSecurity = true,
         Permission = "categories",
         Fields =
         [
@@ -184,6 +187,7 @@ public static class RegistersEndpoints
     {
         Entity = "CostCenter",
         Table = "cost_center",
+        RowSecurity = true,
         Permission = "cost_centers",
         Fields =
         [
@@ -242,8 +246,8 @@ public static class RegistersEndpoints
 
     public static void MapRegistersEndpoints(this IEndpointRouteBuilder routes)
     {
-        routes.MapCrudResource("/v1/colors", ColorSpec, "Colors", joinDetailAccess: true);
-        routes.MapCrudResource("/v1/units", UnitSpec, "Units", joinDetailAccess: true);
+        routes.MapCrudResource("/v1/colors", ColorSpec, "Colors");
+        routes.MapCrudResource("/v1/units", UnitSpec, "Units");
         routes.MapCrudResource("/v1/brands", BrandSpec, "Brands");
         routes.MapPut("/v1/stores/{id:guid}/image", UploadStoreImageAsync)
             .WithTags("Stores").WithSummary("Upload or replace store image");
@@ -260,7 +264,7 @@ public static class RegistersEndpoints
             .WithTags("ProductCategories").WithSummary("Upload or replace product category image");
         routes.MapDelete("/v1/product-categories/{id:guid}/image", DeleteCategoryImageAsync)
             .WithTags("ProductCategories").WithSummary("Remove product category image");
-        routes.MapCrudResource("/v1/product-categories", ProductCategorySpec, "ProductCategories", joinDetailAccess: true);
+        routes.MapCrudResource("/v1/product-categories", ProductCategorySpec, "ProductCategories");
 
         routes.MapCrudResource("/v1/payment-methods", PaymentMethodSpec, "PaymentMethods");
         routes.MapCrudResource("/v1/payment-terms", PaymentTermSpec, "PaymentTerms");
@@ -272,14 +276,14 @@ public static class RegistersEndpoints
     private static async Task<IResult> GetCategoryTreeAsync(HttpContext ctx, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, ProductCategorySpec.ActionPermission("read"), ct);
-        var records = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
-        {
-            await using var cmd = new NpgsqlCommand(
-                "select id, parent_id, name, slug, description, image_path, sort_order, active from active_product_category where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) order by sort_order, name, id",
-                conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            return await GenericCrudEngine.ReadRecordsAsync(cmd, ProductCategorySpec, token);
-        }, ct);
+        var records = await db.ReadAsync(caller.CompanyId, (conn, token) =>
+            DbSession.ReadScopedAsync(conn, caller, """
+                select id, parent_id, name, slug, description, image_path, sort_order, active
+                from active_product_category where tenant_id = $1 and company_uuid = $2
+                and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                order by sort_order, name, id
+                """, [caller.TenantId, caller.CompanyUuid],
+                (reader, ct) => GenericCrudEngine.ReadRecordsAsync(reader, ProductCategorySpec, ct), token), ct);
 
         var known = records.Select(r => r.Id!.Value).ToHashSet();
         var byParent = new Dictionary<Guid, List<CrudRecord>>();
@@ -407,26 +411,20 @@ public static class RegistersEndpoints
             if (record.GetBool("isHeadquarters"))
             {
                 record.Id ??= Guid.CreateVersion7();
-                await using var cmd = tx.CreateCommand("update active_store set is_headquarters = false where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and is_headquarters and id <> $2");
-                cmd.Parameters.AddWithValue(tx.TenantId);
-                cmd.Parameters.AddWithValue(record.Id.Value);
-                await cmd.ExecuteNonQueryAsync(ct);
+                await tx.Sql("update active_store set is_headquarters = false where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and is_headquarters and id <> $2").ExecuteAsync([tx.TenantId, record.Id.Value], ct);
             }
         }
 
         public async Task AfterCreateAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct)
         {
-            await using var existsCmd = tx.CreateCommand("select exists (select 1 from active_warehouse where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and store_id = $2)");
-            existsCmd.Parameters.AddWithValue(tx.TenantId);
-            existsCmd.Parameters.AddWithValue(record.Id!.Value);
-            if ((bool)(await existsCmd.ExecuteScalarAsync(ct))!)
+            var existsCmd = tx.Sql("select exists (select 1 from active_warehouse where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and store_id = $2)");
+            if ((bool)(await existsCmd.ExecuteScalarAsync([tx.TenantId, record.Id!.Value], ct))!)
                 return;
 
             var usedCodes = new HashSet<string>(StringComparer.Ordinal);
-            await using (var codesCmd = tx.CreateCommand("select code from active_warehouse where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)"))
             {
-                codesCmd.Parameters.AddWithValue(tx.TenantId);
-                await using var r = await codesCmd.ExecuteReaderAsync(ct);
+                var codesCmd = tx.Sql("select code from active_warehouse where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)");
+                await using var r = await codesCmd.ExecuteReaderAsync([tx.TenantId], cancellationToken: ct);
                 while (await r.ReadAsync(ct)) usedCodes.Add(r.GetString(0));
             }
 
@@ -479,13 +477,13 @@ public static class RegistersEndpoints
             if (record.GetBool("isDefault"))
             {
                 var self = record.Id ?? Guid.Empty;
-                await using var cmd = tx.CreateCommand("update active_warehouse set is_default = false, updated_at = $1, updated_by = $2 where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3) and store_id = $4 and is_default and id <> $5");
-                cmd.Parameters.AddWithValue(tx.Now);
-                cmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-                cmd.Parameters.AddWithValue(tx.TenantId);
-                cmd.Parameters.AddWithValue(storeId.Value);
-                cmd.Parameters.AddWithValue(self);
-                await cmd.ExecuteNonQueryAsync(ct);
+                await tx.Sql("update active_warehouse set is_default = false, updated_at = $1, updated_by = $2 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $3 and deleted_at is null) and store_id = $4 and is_default and id <> $5").ExecuteAsync([
+                    tx.Now,
+                    tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId,
+                    tx.TenantId,
+                    storeId.Value,
+                    self
+                ], ct);
             }
         }
 
@@ -494,15 +492,14 @@ public static class RegistersEndpoints
             if (record.GetBool("isDefault"))
                 throw ProblemException.Conflict("default_warehouse", "O depósito padrão da loja não pode ser excluído.");
 
-            await using var cmd = tx.CreateCommand("""
+            var cmd = tx.Sql("""
                 select exists (
                     select 1 from stock_balance
-                    where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and warehouse_id = $2 and (quantity <> 0 or reserved_quantity <> 0)
+                    where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                      and warehouse_id = $2 and (quantity <> 0 or reserved_quantity <> 0)
                 )
                 """);
-            cmd.Parameters.AddWithValue(tx.TenantId);
-            cmd.Parameters.AddWithValue(record.Id!.Value);
-            if ((bool)(await cmd.ExecuteScalarAsync(ct))!)
+            if ((bool)(await cmd.ExecuteScalarAsync([tx.TenantId, record.Id!.Value], ct))!)
                 throw ProblemException.Conflict("warehouse_not_empty", "O depósito possui estoque e não pode ser excluído.");
         }
     }
@@ -620,10 +617,8 @@ public static class RegistersEndpoints
                 if (depth > MaxDepth)
                     throw ProblemException.Invalid("parentId", $"Máximo de {MaxDepth} níveis.");
 
-                await using var cmd = tx.CreateCommand("select parent_id from active_product_category where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2");
-                cmd.Parameters.AddWithValue(tx.TenantId);
-                cmd.Parameters.AddWithValue(cursor.Value);
-                var val = await cmd.ExecuteScalarAsync(ct);
+                var cmd = tx.Sql("select parent_id from active_product_category where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2");
+                var val = await cmd.ExecuteScalarAsync([tx.TenantId, cursor.Value], ct);
                 cursor = val is Guid g ? g : null;
             }
         }
@@ -671,10 +666,8 @@ public static class RegistersEndpoints
                 {
                     if (cursor.Value == record.Id.Value)
                         throw ProblemException.Invalid("parentId", "A categoria não pode ficar abaixo dela mesma.");
-                    await using var pCmd = tx.CreateCommand("select parent_id from active_financial_category where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2");
-                    pCmd.Parameters.AddWithValue(tx.TenantId);
-                    pCmd.Parameters.AddWithValue(cursor.Value);
-                    var val = await pCmd.ExecuteScalarAsync(ct);
+                    var pCmd = tx.Sql("select parent_id from active_financial_category where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2");
+                    var val = await pCmd.ExecuteScalarAsync([tx.TenantId, cursor.Value], ct);
                     cursor = val is Guid g ? g : null;
                 }
             }
@@ -708,10 +701,8 @@ public static class RegistersEndpoints
             var oldOpening = existing.GetDecimal("openingBalance");
             if (opening != oldOpening)
             {
-                await using var cmd = tx.CreateCommand("select exists (select 1 from financial_transaction where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and account_id = $2)");
-                cmd.Parameters.AddWithValue(tx.TenantId);
-                cmd.Parameters.AddWithValue(existing.Id!.Value);
-                if ((bool)(await cmd.ExecuteScalarAsync(ct))!)
+                var cmd = tx.Sql("select exists (select 1 from financial_transaction where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and account_id = $2)");
+                if ((bool)(await cmd.ExecuteScalarAsync([tx.TenantId, existing.Id!.Value], ct))!)
                     throw ProblemException.Invalid("openingBalance", "A conta já tem lançamentos: o saldo inicial não pode mais mudar.");
             }
 

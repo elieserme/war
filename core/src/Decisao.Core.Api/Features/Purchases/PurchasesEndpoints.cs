@@ -6,7 +6,6 @@ using Decisao.Core.Api.Features.Stock;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Purchases;
 
@@ -247,11 +246,9 @@ public static class PurchasesEndpoints
             throw GenericCrudEngine.InvalidDocumentStatus(status, "receber");
 
         bool hasConfirmed;
-        await using (var chk = tx.CreateCommand("select exists (select 1 from active_purchase_receipt where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and purchase_order_id = $2 and status = 'confirmed')"))
         {
-            chk.Parameters.AddWithValue(caller.CompanyId);
-            chk.Parameters.AddWithValue(id);
-            hasConfirmed = (bool)(await chk.ExecuteScalarAsync(ct))!;
+            var chk = tx.Sql("select exists (select 1 from active_purchase_receipt where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and purchase_order_id = $3 and status = 'confirmed')");
+            hasConfirmed = (bool)(await chk.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, id], ct))!;
         }
 
         var orderItemSpec = OrderSpec.Children[0];
@@ -348,16 +345,12 @@ public static class PurchasesEndpoints
         foreach (var (pid, unitCost, newSalePrice) in costUpdates)
         {
             var sql = newSalePrice.HasValue
-                ? "update active_product set cost_price = $1, sale_price = $2, updated_at = $3, updated_by = $4 where tenant_id = public.core_tenant($5) and company_uuid = public.core_company($5) and id = $6"
-                : "update active_product set cost_price = $1, updated_at = $2, updated_by = $3 where tenant_id = public.core_tenant($4) and company_uuid = public.core_company($4) and id = $5";
-            await using var cmd = tx.CreateCommand(sql);
-            cmd.Parameters.AddWithValue(unitCost);
-            if (newSalePrice.HasValue) cmd.Parameters.AddWithValue(newSalePrice.Value);
-            cmd.Parameters.AddWithValue(tx.Now);
-            cmd.Parameters.AddWithValue(caller.UserId);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(pid);
-            await cmd.ExecuteNonQueryAsync(ct);
+                ? "update active_product set cost_price = $1, sale_price = $2, updated_at = $3, updated_by = $4 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $5 and deleted_at is null) and id = $6"
+                : "update active_product set cost_price = $1, updated_at = $2, updated_by = $3 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $4 and deleted_at is null) and id = $5";
+            object?[] args = newSalePrice.HasValue
+                ? [unitCost, newSalePrice.Value, tx.Now, caller.UserId, caller.CompanyId, pid]
+                : [unitCost, tx.Now, caller.UserId, caller.CompanyId, pid];
+            await tx.Sql(sql).ExecuteAsync(args, ct);
         }
 
         // Update parent purchase order received quantities and status
@@ -509,11 +502,9 @@ public static class PurchasesEndpoints
             row.Set(itemSpec, orderField, (short)(i + 1));
 
             var pid = (Guid)row.Get(itemSpec, "productId")!;
-            await using (var pCmd = tx.CreateCommand("select name from active_product where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2"))
             {
-                pCmd.Parameters.AddWithValue(tx.TenantId);
-                pCmd.Parameters.AddWithValue(pid);
-                var name = await pCmd.ExecuteScalarAsync(ct) as string;
+                var pCmd = tx.Sql("select name from active_product where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2");
+                var name = await pCmd.ExecuteScalarAsync([tx.TenantId, pid], ct) as string;
                 if (name is null) throw ProblemException.Invalid($"items[{i}].productId", "Produto não encontrado.");
                 if (string.IsNullOrWhiteSpace(row.Get(itemSpec, "description") as string))
                     row.Set(itemSpec, "description", name);
@@ -560,10 +551,8 @@ public static class PurchasesEndpoints
             var whId = record.GetGuid("warehouseId");
             if (whId is null)
             {
-                await using var defCmd = tx.CreateCommand("select id from active_warehouse where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and store_id = $2 and is_default order by id limit 1");
-                defCmd.Parameters.AddWithValue(tx.TenantId);
-                defCmd.Parameters.AddWithValue(storeId);
-                var def = await defCmd.ExecuteScalarAsync(ct);
+                var defCmd = tx.Sql("select id from active_warehouse where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and store_id = $2 and is_default order by id limit 1");
+                var def = await defCmd.ExecuteScalarAsync([tx.TenantId, storeId], ct);
                 if (def is not Guid g) throw ProblemException.Invalid("warehouseId", "A loja não tem depósito padrão.");
                 record.Set("warehouseId", g);
             }

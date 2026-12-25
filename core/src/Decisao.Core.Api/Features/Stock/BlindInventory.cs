@@ -18,12 +18,10 @@ public static partial class StockDocumentsEndpoints
 
     internal static async Task<Guid> CheckWarehouseAsync(DbWriteTx tx, CallerContext caller, Guid warehouse, CancellationToken ct)
     {
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             select store_id from warehouse where tenant_id=$1 and company_uuid=$2 and id=$3 and deleted_at is null for share
             """);
-        OperationReceipt.Scope(cmd, caller);
-        cmd.Parameters.AddWithValue(warehouse);
-        var store = await cmd.ExecuteScalarAsync(ct);
+        var store = await cmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, warehouse], ct);
         if (store is null) throw ProblemException.Invalid("warehouseId", "Depósito inexistente.");
         if (store is not Guid id) throw ProblemException.NotFound();
         caller.RequireStoreAccess(id);

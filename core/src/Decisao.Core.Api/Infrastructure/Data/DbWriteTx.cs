@@ -29,31 +29,28 @@ public sealed class DbWriteTx : IAsyncDisposable
         ActorId = actorId;
     }
 
-    public NpgsqlCommand CreateCommand(string sql)
+    public Dapper.Command<object?[]> Sql(string sql)
     {
-        if (!string.IsNullOrEmpty(TenantId))
-            SyncedTables.Note(sql, _touchedEntities);
-        return new NpgsqlCommand(sql, Connection, Transaction);
+        Track(sql);
+        return Connection.Sql(sql, Transaction);
     }
 
-    internal NpgsqlBatchCommand CreateBatchCommand(string sql)
+    internal void Track(string sql)
     {
         if (!string.IsNullOrEmpty(TenantId))
             SyncedTables.Note(sql, _touchedEntities);
-        return new NpgsqlBatchCommand(sql);
     }
 
     public async Task<(long Number, string Code)> NextDocumentNumberAsync(string sequenceKey, CancellationToken ct)
     {
-        await using var cmd = CreateCommand("""
+        var cmd = Sql("""
             update document_sequence
             set next_value = next_value + 1
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and key = $2
+            where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+              and key = $2
             returning next_value - 1, prefix, padding
             """);
-        cmd.Parameters.AddWithValue(TenantId);
-        cmd.Parameters.AddWithValue(sequenceKey);
-        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        await using var reader = await cmd.ExecuteReaderAsync([TenantId, sequenceKey], cancellationToken: ct);
         if (!await reader.ReadAsync(ct))
             throw new InvalidOperationException($"Document sequence '{sequenceKey}' not found for tenant '{TenantId}'.");
 
@@ -97,22 +94,17 @@ public sealed class DbWriteTx : IAsyncDisposable
                   end
             """;
 
-        await using var cmd = CreateCommand(_revisionId.HasValue ? nextRecord : firstRecord);
-        cmd.Parameters.AddWithValue(TenantId);
-        cmd.Parameters.AddWithValue(entityType);
-        cmd.Parameters.AddWithValue(entityId);
-        cmd.Parameters.AddWithValue((short)revType);
-        cmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, jsonSnapshot);
+        var snapshot = PgSql.Typed(NpgsqlDbType.Jsonb, jsonSnapshot);
         if (_revisionId is long revisionId)
         {
-            cmd.Parameters.AddWithValue(revisionId);
-            await cmd.ExecuteNonQueryAsync(ct);
+            await Sql(nextRecord).ExecuteAsync([TenantId, entityType, entityId, (short)revType, snapshot, revisionId], ct);
             return;
         }
 
-        cmd.Parameters.AddWithValue(Now.ToUnixTimeMilliseconds());
-        cmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, ActorId == Guid.Empty ? DBNull.Value : ActorId);
-        _revisionId = (long)(await cmd.ExecuteScalarAsync(ct))!;
+        _revisionId = await Sql(firstRecord).ExecuteScalarAsync<long>([
+            TenantId, entityType, entityId, (short)revType, snapshot, Now.ToUnixTimeMilliseconds(),
+            PgSql.Typed(NpgsqlDbType.Uuid, ActorId == Guid.Empty ? null : ActorId)
+        ], ct);
     }
 
     public async Task CommitAsync(CancellationToken ct = default)
@@ -122,10 +114,7 @@ public sealed class DbWriteTx : IAsyncDisposable
             if (!string.IsNullOrEmpty(TenantId) && _touchedEntities.Count > 0)
             {
                 var payload = TenantId + "|" + string.Join(",", _touchedEntities.Order(StringComparer.Ordinal));
-                await using var notify = new NpgsqlCommand("select pg_notify($1, $2)", Connection, Transaction);
-                notify.Parameters.AddWithValue(SyncedTables.Channel);
-                notify.Parameters.AddWithValue(payload);
-                await notify.ExecuteNonQueryAsync(ct);
+                await Connection.Sql("select pg_notify($1, $2)", Transaction).ExecuteAsync([SyncedTables.Channel, payload], ct);
             }
             await Transaction.CommitAsync(ct);
             _committed = true;

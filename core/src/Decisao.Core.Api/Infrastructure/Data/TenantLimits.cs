@@ -7,14 +7,13 @@ internal static class TenantLimits
     public static async Task RequireStoreAsync(DbWriteTx tx, Guid tenantId, CancellationToken ct)
     {
         int? limit;
-        await using (var plan = tx.CreateCommand("""
-            select p.max_stores, s.status from public.subscription s
-            join public.plan p on p.id = s.plan_id
-            where s.tenant_id = $1 for update of s
-            """))
         {
-            plan.Parameters.AddWithValue(tenantId);
-            await using var reader = await plan.ExecuteReaderAsync(ct);
+            var plan = tx.Sql("""
+                select p.max_stores, s.status from public.subscription s
+                join public.plan p on p.id = s.plan_id
+                where s.tenant_id = $1 for update of s
+                """);
+            await using var reader = await plan.ExecuteReaderAsync([tenantId], cancellationToken: ct);
             if (!await reader.ReadAsync(ct))
                 throw ProblemException.Conflict("subscription_required", "Assinatura não encontrada.");
             if (reader.GetString(1) is "read_only" or "canceled")
@@ -23,9 +22,8 @@ internal static class TenantLimits
         }
 
         if (limit is null) return;
-        await using var stores = tx.CreateCommand("select count(*) from active_store where tenant_id = $1");
-        stores.Parameters.AddWithValue(tenantId);
-        if (await stores.ExecuteScalarAsync(ct) is long count && count >= limit)
+        var stores = tx.Sql("select count(*) from active_store where tenant_id = $1");
+        if (await stores.ExecuteScalarAsync([tenantId], ct) is long count && count >= limit)
             throw ProblemException.Conflict("plan_limit", "O plano atingiu o limite de lojas.");
     }
 }

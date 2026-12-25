@@ -16,16 +16,15 @@ public static partial class SalesEndpoints
     {
         var spec = OrderSpec.Children[0];
         var ids = items.Select(row => (Guid)row.Get(spec, "productId")!).Distinct().ToArray();
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             select p.id, p.name, p.sale_price, p.promo_price, p.promo_starts_at, p.promo_ends_at, u.code
             from active_product p
             join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
-            where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.id = any($2)
+            where (p.tenant_id, p.company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+              and p.id = any($2)
             """);
-        cmd.Parameters.AddWithValue(tx.TenantId);
-        cmd.Parameters.AddWithValue(ids);
         var products = new Dictionary<Guid, SaleProduct>(ids.Length);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await using var r = await cmd.ExecuteReaderAsync([tx.TenantId, ids], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             var promotion = !r.IsDBNull(3)
@@ -42,16 +41,15 @@ public static partial class SalesEndpoints
         if (payments.Count == 0) return [];
         var spec = OrderSpec.Children[1];
         var ids = payments.Select(row => (Guid)row.Get(spec, "paymentMethodId")!).Distinct().ToArray();
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             select id, name, kind, financial_account_id, fee_percent, days_to_settle, max_installments,
                    generates_receivable, allows_change, active
             from active_payment_method
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2)
+            where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+              and id = any($2)
             """);
-        cmd.Parameters.AddWithValue(tx.TenantId);
-        cmd.Parameters.AddWithValue(ids);
         var methods = new Dictionary<Guid, PaymentMethodMeta>(ids.Length);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await using var r = await cmd.ExecuteReaderAsync([tx.TenantId, ids], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             var id = r.GetGuid(0);

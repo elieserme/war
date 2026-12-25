@@ -10,7 +10,7 @@ public static partial class FinanceEndpoints
 {
     private sealed partial class TitleHooks
     {
-        public void Filter(IQueryCollection query, SqlQueryBuilder where, string tenantId)
+        public void Filter(IQueryCollection query, SqlQueryBuilder where, ITenantContext caller)
         {
             var dueFrom = ParseDate(query["dueFrom"].FirstOrDefault(), "dueFrom");
             var dueTo = ParseDate(query["dueTo"].FirstOrDefault(), "dueTo");

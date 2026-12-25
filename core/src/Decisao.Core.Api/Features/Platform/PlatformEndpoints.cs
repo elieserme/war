@@ -102,14 +102,13 @@ public static class PlatformEndpoints
 
         var (response, failureError) = await db.WriteGlobalAsync(async (conn, tx, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, email, name, password_hash, role, status, failed_login_count, locked_until,
                        totp_secret, totp_enabled_at
                 from platform_account
                 where lower(email) = $1
                 for update
-                """, conn, tx);
-            cmd.Parameters.AddWithValue(email);
+                """, tx);
 
             Guid id;
             string accEmail, name, passwordHash, role, status;
@@ -117,7 +116,7 @@ public static class PlatformEndpoints
             DateTimeOffset? lockedUntil, totpEnabledAt;
             string? sealedSecret;
 
-            await using (var r = await cmd.ExecuteReaderAsync(token))
+            await using (var r = await cmd.ExecuteReaderAsync([email], cancellationToken: token))
             {
                 if (!await r.ReadAsync(token))
                     return ((System.Text.Json.Nodes.JsonObject?)null, ProblemException.Unauthorized("invalid_credentials", "Credenciais inválidas."));
@@ -149,25 +148,16 @@ public static class PlatformEndpoints
                     nextFailed = 0;
                     nextLock = now.AddMinutes(15);
                 }
-                await using var failCmd = new NpgsqlCommand(
-                    "update platform_account set failed_login_count = $1, locked_until = $2, updated_at = $3 where id = $4",
-                    conn, tx);
-                failCmd.Parameters.AddWithValue(nextFailed);
-                failCmd.Parameters.AddWithValue((object?)nextLock ?? DBNull.Value);
-                failCmd.Parameters.AddWithValue(now);
-                failCmd.Parameters.AddWithValue(id);
-                await failCmd.ExecuteNonQueryAsync(token);
+                await conn.Sql("update platform_account set failed_login_count = $1, locked_until = $2, updated_at = $3 where id = $4", tx).ExecuteAsync([nextFailed, nextLock, now, id], token);
                 return ((System.Text.Json.Nodes.JsonObject?)null, ProblemException.Unauthorized("invalid_credentials", "Credenciais inválidas."));
             }
 
             var challengeExp = now.AddMinutes(5);
             var challengeId = Guid.CreateVersion7();
-            await using var start = new NpgsqlCommand("""
+            var start = conn.Sql("""
                 update platform_account set mfa_challenge = $1, pending_totp_secret = null where id = $2
-                """, conn, tx);
-            start.Parameters.AddWithValue(challengeId);
-            start.Parameters.AddWithValue(id);
-            await start.ExecuteNonQueryAsync(token);
+                """, tx);
+            await start.ExecuteAsync([challengeId, id], token);
             var challenge = jwt.Issue(
                 userId: id,
                 email: accEmail,
@@ -199,13 +189,7 @@ public static class PlatformEndpoints
                 }
 
                 var newSealed = sealer.SealString(plainSecret);
-                await using var saveSecret = new NpgsqlCommand(
-                    "update platform_account set totp_secret = $1, updated_at = $2 where id = $3",
-                    conn, tx);
-                saveSecret.Parameters.AddWithValue(newSealed);
-                saveSecret.Parameters.AddWithValue(now);
-                saveSecret.Parameters.AddWithValue(id);
-                await saveSecret.ExecuteNonQueryAsync(token);
+                await conn.Sql("update platform_account set totp_secret = $1, updated_at = $2 where id = $3", tx).ExecuteAsync([newSealed, now, id], token);
 
                 payload["secret"] = plainSecret;
                 payload["otpauthUrl"] = TotpHelper.BuildOtpAuthUri("decisao.net admin", accEmail, plainSecret);
@@ -251,16 +235,15 @@ public static class PlatformEndpoints
             }
 
             var whereSql = where.Count > 0 ? "where " + string.Join(" and ", where) : string.Empty;
-            await using var cnt = new NpgsqlCommand($"select count(*) from company c {whereSql}", conn);
-            foreach (var a in args) cnt.Parameters.AddWithValue(a);
-            var totalCount = (long)(await cnt.ExecuteScalarAsync(token) ?? 0L);
+            var cnt = conn.Sql($"select count(*) from company c {whereSql}");
+            var totalCount = (long)(await cnt.ExecuteScalarAsync([.. args], token) ?? 0L);
 
             args.Add(page.Size);
             var lim = args.Count;
             args.Add(page.Offset);
             var off = args.Count;
 
-            await using var cmd = new NpgsqlCommand($"""
+            var cmd = conn.Sql($"""
                 select c.id, c.legal_name, c.trade_name, c.status, c.blocked_reason,
                        s.status, p.name, c.last_access_at, c.created_at,
                        (select count(*) from user_company uc where uc.company_id = c.id and uc.status = 'active'),
@@ -273,11 +256,10 @@ public static class PlatformEndpoints
                 {whereSql}
                 order by c.created_at desc nulls last
                 limit ${lim} offset ${off}
-                """, conn);
-            foreach (var a in args) cmd.Parameters.AddWithValue(a);
+                """);
 
             var list = new List<PlatformCompanyItem>();
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            await using var r = await cmd.ExecuteReaderAsync([.. args], cancellationToken: token);
             while (await r.ReadAsync(token))
             {
                 list.Add(new PlatformCompanyItem(
@@ -312,15 +294,12 @@ public static class PlatformEndpoints
         await db.WriteGlobalAsync(async (conn, tx, token) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 update company
                 set status = 'suspended', blocked_reason = $1, blocked_at = $2, updated_at = $2
                 where id = $3
-                """, conn, tx);
-            cmd.Parameters.AddWithValue(req.Reason.Trim());
-            cmd.Parameters.AddWithValue(now);
-            cmd.Parameters.AddWithValue(id);
-            if (await cmd.ExecuteNonQueryAsync(token) == 0)
+                """, tx);
+            if (await cmd.ExecuteAsync([req.Reason.Trim(), now, id], token) == 0)
                 throw ProblemException.NotFound("Empresa");
 
             await WriteAuditAsync(conn, tx, operatorId, "company.suspend", "company", id, ctx, now, token);
@@ -340,14 +319,12 @@ public static class PlatformEndpoints
         await db.WriteGlobalAsync(async (conn, tx, token) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 update company
                 set status = 'active', blocked_reason = null, blocked_at = null, updated_at = $1
                 where id = $2
-                """, conn, tx);
-            cmd.Parameters.AddWithValue(now);
-            cmd.Parameters.AddWithValue(id);
-            if (await cmd.ExecuteNonQueryAsync(token) == 0)
+                """, tx);
+            if (await cmd.ExecuteAsync([now, id], token) == 0)
                 throw ProblemException.NotFound("Empresa");
 
             await WriteAuditAsync(conn, tx, operatorId, "company.activate", "company", id, ctx, now, token);
@@ -362,14 +339,14 @@ public static class PlatformEndpoints
         await RequirePlatformOperatorAsync(ctx, db, ct);
         var plans = await db.ReadGlobalAsync(async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, code, name, description, price, max_users, max_stores, max_fiscal_documents,
                        active, public, is_default, sort_order, (select count(*) from subscription s where s.plan_id = plan.id)
                 from plan
                 order by sort_order asc, price asc
-                """, conn);
+                """);
             var list = new List<BillingPlanResponse>();
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            await using var r = await cmd.ExecuteReaderAsync([], cancellationToken: token);
             while (await r.ReadAsync(token))
                 list.Add(BillingEndpoints.ReadPlan(r) with { Companies = r.GetInt64(12) });
             return list.ToArray();
@@ -395,15 +372,12 @@ public static class PlatformEndpoints
             throw ProblemException.Invalid("isDefault", "O plano padrão precisa estar ativo e público.");
 
         // Serializa trocas de plano padrão sem bloquear consultas ao catálogo.
-        await using var catalog = new NpgsqlCommand("lock table public.plan in share row exclusive mode", conn, tx);
-        await catalog.ExecuteNonQueryAsync(ct);
-        await using var check = new NpgsqlCommand("""
+        await conn.Sql("lock table public.plan in share row exclusive mode", tx).ExecuteAsync([], ct);
+        var check = conn.Sql("""
             select exists(select 1 from public.plan where code = $1 and id <> $2),
                    exists(select 1 from public.plan where id = $2 and is_default)
-            """, conn, tx);
-        check.Parameters.AddWithValue(code);
-        check.Parameters.AddWithValue(id);
-        await using (var row = await check.ExecuteReaderAsync(ct))
+            """, tx);
+        await using (var row = await check.ExecuteReaderAsync([code, id], cancellationToken: ct))
         {
             await row.ReadAsync(ct);
             if (row.GetBoolean(0)) throw ProblemException.Conflict("duplicate", "Código de plano já cadastrado.");
@@ -411,11 +385,10 @@ public static class PlatformEndpoints
                 throw ProblemException.Invalid("isDefault", "Defina outro plano como padrão primeiro.");
         }
         if (!req.IsDefault) return;
-        await using var reset = new NpgsqlCommand("""
+        var reset = conn.Sql("""
             update public.plan set is_default = false, updated_at = now() where is_default and id <> $1
-            """, conn, tx);
-        reset.Parameters.AddWithValue(id);
-        await reset.ExecuteNonQueryAsync(ct);
+            """, tx);
+        await reset.ExecuteAsync([id], ct);
     }
 
     private static async Task<IResult> CreatePlanAsync(
@@ -431,30 +404,31 @@ public static class PlatformEndpoints
         {
             await ValidatePlanAsync(conn, tx, id, req, token);
             var now = DateTimeOffset.UtcNow;
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 insert into plan (
                     id, code, name, description, price, max_users, max_stores, max_fiscal_documents,
                     active, public, is_default, sort_order, created_at, updated_at)
                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13)
                 returning id, code, name, description, price, max_users, max_stores, max_fiscal_documents,
                           active, public, is_default, sort_order
-                """, conn, tx);
-            cmd.Parameters.AddWithValue(id);
-            cmd.Parameters.AddWithValue(req.Code.Trim().ToLowerInvariant());
-            cmd.Parameters.AddWithValue(req.Name.Trim());
-            cmd.Parameters.AddWithValue((object?)req.Description?.Trim() ?? DBNull.Value);
-            cmd.Parameters.AddWithValue(req.Price);
-            cmd.Parameters.AddWithValue(req.MaxUsers.HasValue ? (object)req.MaxUsers.Value : DBNull.Value);
-            cmd.Parameters.AddWithValue(req.MaxStores.HasValue ? (object)req.MaxStores.Value : DBNull.Value);
-            cmd.Parameters.AddWithValue(req.MaxFiscalDocuments.HasValue ? (object)req.MaxFiscalDocuments.Value : DBNull.Value);
-            cmd.Parameters.AddWithValue(req.Active);
-            cmd.Parameters.AddWithValue(req.Public);
-            cmd.Parameters.AddWithValue(req.IsDefault);
-            cmd.Parameters.AddWithValue(req.SortOrder);
-            cmd.Parameters.AddWithValue(now);
+                """, tx);
 
             BillingPlanResponse created;
-            await using (var r = await cmd.ExecuteReaderAsync(token))
+            await using (var r = await cmd.ExecuteReaderAsync([
+                id,
+                req.Code.Trim().ToLowerInvariant(),
+                req.Name.Trim(),
+                (object?)req.Description?.Trim() ?? DBNull.Value,
+                req.Price,
+                req.MaxUsers.HasValue ? (object)req.MaxUsers.Value : DBNull.Value,
+                req.MaxStores.HasValue ? (object)req.MaxStores.Value : DBNull.Value,
+                req.MaxFiscalDocuments.HasValue ? (object)req.MaxFiscalDocuments.Value : DBNull.Value,
+                req.Active,
+                req.Public,
+                req.IsDefault,
+                req.SortOrder,
+                now
+            ], cancellationToken: token))
             {
                 await r.ReadAsync(token);
                 created = BillingEndpoints.ReadPlan(r);
@@ -479,7 +453,7 @@ public static class PlatformEndpoints
         {
             await ValidatePlanAsync(conn, tx, id, req, token);
             var now = DateTimeOffset.UtcNow;
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 update plan
                 set code = $1, name = $2, description = $3, price = $4,
                     max_users = $5, max_stores = $6, max_fiscal_documents = $7,
@@ -487,23 +461,24 @@ public static class PlatformEndpoints
                 where id = $13
                 returning id, code, name, description, price, max_users, max_stores, max_fiscal_documents,
                           active, public, is_default, sort_order
-                """, conn, tx);
-            cmd.Parameters.AddWithValue(req.Code.Trim().ToLowerInvariant());
-            cmd.Parameters.AddWithValue(req.Name.Trim());
-            cmd.Parameters.AddWithValue((object?)req.Description?.Trim() ?? DBNull.Value);
-            cmd.Parameters.AddWithValue(req.Price);
-            cmd.Parameters.AddWithValue(req.MaxUsers.HasValue ? (object)req.MaxUsers.Value : DBNull.Value);
-            cmd.Parameters.AddWithValue(req.MaxStores.HasValue ? (object)req.MaxStores.Value : DBNull.Value);
-            cmd.Parameters.AddWithValue(req.MaxFiscalDocuments.HasValue ? (object)req.MaxFiscalDocuments.Value : DBNull.Value);
-            cmd.Parameters.AddWithValue(req.Active);
-            cmd.Parameters.AddWithValue(req.Public);
-            cmd.Parameters.AddWithValue(req.IsDefault);
-            cmd.Parameters.AddWithValue(req.SortOrder);
-            cmd.Parameters.AddWithValue(now);
-            cmd.Parameters.AddWithValue(id);
+                """, tx);
 
             BillingPlanResponse? updated = null;
-            await using (var r = await cmd.ExecuteReaderAsync(token))
+            await using (var r = await cmd.ExecuteReaderAsync([
+                req.Code.Trim().ToLowerInvariant(),
+                req.Name.Trim(),
+                (object?)req.Description?.Trim() ?? DBNull.Value,
+                req.Price,
+                req.MaxUsers.HasValue ? (object)req.MaxUsers.Value : DBNull.Value,
+                req.MaxStores.HasValue ? (object)req.MaxStores.Value : DBNull.Value,
+                req.MaxFiscalDocuments.HasValue ? (object)req.MaxFiscalDocuments.Value : DBNull.Value,
+                req.Active,
+                req.Public,
+                req.IsDefault,
+                req.SortOrder,
+                now,
+                id
+            ], cancellationToken: token))
             {
                 if (await r.ReadAsync(token))
                     updated = BillingEndpoints.ReadPlan(r);
@@ -533,18 +508,19 @@ public static class PlatformEndpoints
         DateTimeOffset now,
         CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             insert into platform_audit (id, account_id, action, target_type, target_id, ip, created_at)
             values ($1, $2, $3, $4, $5, $6, $7)
-            """, conn, tx);
-        cmd.Parameters.AddWithValue(Guid.CreateVersion7());
-        cmd.Parameters.AddWithValue(accountId);
-        cmd.Parameters.AddWithValue(action);
-        cmd.Parameters.AddWithValue(targetType);
-        cmd.Parameters.AddWithValue(targetId);
-        cmd.Parameters.AddWithValue((object?)ClientAddress.Read(ctx) ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(now);
-        await cmd.ExecuteNonQueryAsync(ct);
+            """, tx);
+        await cmd.ExecuteAsync([
+            Guid.CreateVersion7(),
+            accountId,
+            action,
+            targetType,
+            targetId,
+            (object?)ClientAddress.Read(ctx) ?? DBNull.Value,
+            now
+        ], ct);
     }
 
     private static string FormatInstant(DateTimeOffset dt) =>

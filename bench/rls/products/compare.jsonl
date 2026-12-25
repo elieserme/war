@@ -1,0 +1,16 @@
+{"route":"brand","clients":8,"round":1,"version":"previous","count":2048,"rps":1219,"p95":11.758,"db":{"calls":4096,"planUs":26,"execUs":261,"hits":8.31}}
+{"route":"brand","clients":8,"round":1,"version":"current","count":2048,"rps":1730,"p95":8.34,"db":{"calls":4096,"planUs":18,"execUs":152,"hits":4.41}}
+{"route":"brand","clients":8,"round":2,"version":"current","count":2048,"rps":2050,"p95":5.728,"db":{"calls":4096,"planUs":0,"execUs":134,"hits":4}}
+{"route":"brand","clients":8,"round":2,"version":"previous","count":2048,"rps":2130,"p95":5.153,"db":{"calls":4096,"planUs":0,"execUs":175,"hits":8}}
+{"route":"brand","clients":8,"round":3,"version":"previous","count":2048,"rps":1955,"p95":7.533,"db":{"calls":4096,"planUs":0,"execUs":180,"hits":8}}
+{"route":"brand","clients":8,"round":3,"version":"current","count":2048,"rps":2106,"p95":5.404,"db":{"calls":4096,"planUs":0,"execUs":139,"hits":4}}
+{"route":"brand","clients":8,"round":4,"version":"current","count":2048,"rps":2089,"p95":5.524,"db":{"calls":4096,"planUs":0,"execUs":137,"hits":4}}
+{"route":"brand","clients":8,"round":4,"version":"previous","count":2048,"rps":1945,"p95":5.841,"db":{"calls":4096,"planUs":0,"execUs":197,"hits":8}}
+{"route":"brand","clients":32,"round":1,"version":"previous","count":2048,"rps":2271,"p95":26.389,"db":{"calls":4096,"planUs":103,"execUs":314,"hits":9.02}}
+{"route":"brand","clients":32,"round":1,"version":"current","count":2048,"rps":2577,"p95":21.37,"db":{"calls":4096,"planUs":54,"execUs":228,"hits":4.82}}
+{"route":"brand","clients":32,"round":2,"version":"current","count":2048,"rps":2662,"p95":18.87,"db":{"calls":4096,"planUs":0,"execUs":200,"hits":4}}
+{"route":"brand","clients":32,"round":2,"version":"previous","count":2048,"rps":2628,"p95":19.424,"db":{"calls":4096,"planUs":0,"execUs":281,"hits":8}}
+{"route":"brand","clients":32,"round":3,"version":"previous","count":2048,"rps":2348,"p95":21.523,"db":{"calls":4096,"planUs":0,"execUs":302,"hits":8}}
+{"route":"brand","clients":32,"round":3,"version":"current","count":2048,"rps":2657,"p95":18.911,"db":{"calls":4096,"planUs":0,"execUs":207,"hits":4}}
+{"route":"brand","clients":32,"round":4,"version":"current","count":2048,"rps":2764,"p95":17.277,"db":{"calls":4096,"planUs":0,"execUs":206,"hits":4}}
+{"route":"brand","clients":32,"round":4,"version":"previous","count":2048,"rps":2064,"p95":24.383,"db":{"calls":4096,"planUs":0,"execUs":338,"hits":8}}

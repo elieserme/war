@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -159,7 +160,7 @@ public static partial class FiscalParityEndpoints
 
         var (items, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            var where = new List<string> { "tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)" };
+            var where = new List<string> { "(tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)" };
             var args = new List<object> { caller.CompanyId };
 
             if (kind is not null)
@@ -194,16 +195,15 @@ public static partial class FiscalParityEndpoints
             }
 
             var whereSql = string.Join(" and ", where);
-            await using var countCmd = new NpgsqlCommand($"select count(*) from fiscal_document where {whereSql}", conn);
-            foreach (var a in args) countCmd.Parameters.AddWithValue(a);
-            var totalCount = (long)(await countCmd.ExecuteScalarAsync(token) ?? 0L);
+            var countCmd = conn.Sql($"select count(*) from fiscal_document where {whereSql}");
+            var totalCount = (long)(await countCmd.ExecuteScalarAsync([.. args], token) ?? 0L);
 
             args.Add(page.Size);
             var limitParam = args.Count;
             args.Add(page.Offset);
             var offsetParam = args.Count;
 
-            await using var cmd = new NpgsqlCommand($"""
+            var cmd = conn.Sql($"""
                 select id, kind, environment, source_type, source_id, source_code, status, series, number,
                        access_key, verification_code, link_url, qr_code, consult_url, (contingency is not null),
                        customer_name, amount, messages::text, issued_at, authorized_at, cancel_reason,
@@ -212,11 +212,10 @@ public static partial class FiscalParityEndpoints
                 where {whereSql}
                 order by created_at desc nulls last, id desc
                 limit ${limitParam} offset ${offsetParam}
-                """, conn);
-            foreach (var a in args) cmd.Parameters.AddWithValue(a);
+                """);
 
             var arr = new JsonArray();
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            await using var r = await cmd.ExecuteReaderAsync([.. args], cancellationToken: token);
             while (await r.ReadAsync(token))
                 arr.Add((JsonNode)BuildDocumentView(ReadDocumentRow(r)));
             return (arr, totalCount);
@@ -275,9 +274,8 @@ public static partial class FiscalParityEndpoints
 
         var (state, cityIbge) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("select state, city_ibge_code from company where id = $1", conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            var cmd = conn.Sql("select state, city_ibge_code from company where id = $1");
+            await using var r = await cmd.ExecuteReaderAsync([caller.CompanyId], cancellationToken: token);
             if (!await r.ReadAsync(token))
                 throw ProblemException.NotFound("Empresa");
             return (r.IsDBNull(0) ? "SP" : r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1));
@@ -329,7 +327,7 @@ public static partial class FiscalParityEndpoints
 
         var msgsJson = messages.ToJsonString();
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var cmd = tx.CreateCommand("""
+        await tx.Sql("""
             update fiscal_document
             set status = 'cancelled',
                 cancel_reason = $1,
@@ -339,15 +337,16 @@ public static partial class FiscalParityEndpoints
                 next_check_at = null,
                 updated_at = $2,
                 updated_by = $4
-            where tenant_id = public.core_tenant($5) and company_uuid = public.core_company($5) and id = $6
-            """);
-        cmd.Parameters.AddWithValue(reason);
-        cmd.Parameters.AddWithValue(tx.Now);
-        cmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, msgsJson);
-        cmd.Parameters.AddWithValue(caller.UserId);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue(id);
-        await cmd.ExecuteNonQueryAsync(ct);
+            where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $5 and deleted_at is null)
+              and id = $6
+            """).ExecuteAsync([
+            reason,
+            tx.Now,
+            PgSql.Typed(NpgsqlDbType.Jsonb, msgsJson),
+            caller.UserId,
+            caller.CompanyId,
+            id
+        ], ct);
         await tx.CommitAsync(ct);
 
         var updated = await LoadDocumentRowAsync(db, caller.CompanyId, id, ct);
@@ -398,22 +397,20 @@ public static partial class FiscalParityEndpoints
 
         await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
-            await using (var lockCmd = tx.CreateCommand("select c.state from fiscal_document fd join company c on c.company_uuid = fd.company_uuid where fd.tenant_id = public.core_tenant($1) and fd.company_uuid = public.core_company($1) and fd.id = $2 for update of fd"))
             {
-                lockCmd.Parameters.AddWithValue(caller.CompanyId);
-                lockCmd.Parameters.AddWithValue(id);
-                var obj = await lockCmd.ExecuteScalarAsync(ct);
+                var lockCmd = tx.Sql("select c.state from fiscal_document fd join company c on c.company_uuid = fd.company_uuid where fd.tenant_id = $1 and fd.company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and fd.id = $3 for update of fd");
+                var obj = await lockCmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, id], ct);
                 state = obj is string s && !string.IsNullOrWhiteSpace(s) ? s : "SP";
             }
 
-            await using var cntCmd = tx.CreateCommand("""
+            var cntCmd = tx.Sql("""
                 select count(*)
                 from fiscal_event
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and document_id = $2 and status in ('pending', 'registered')
+                where tenant_id = $1 and company_uuid = $2
+                  and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                  and document_id = $3 and status in ('pending', 'registered')
                 """);
-            cntCmd.Parameters.AddWithValue(caller.CompanyId);
-            cntCmd.Parameters.AddWithValue(id);
-            var sent = (long)(await cntCmd.ExecuteScalarAsync(ct) ?? 0L);
+            var sent = (long)(await cntCmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, id], ct) ?? 0L);
             if (sent >= 20)
             {
                 throw new ProblemException(422, "fiscal_correction_limit", "Limite de cartas de correção",
@@ -423,21 +420,12 @@ public static partial class FiscalParityEndpoints
             await CheckPlanFiscalLimitAsync(tx.Connection, tx.Transaction, caller.CompanyId, tx.Now, ct);
             sequence = (short)(sent + 1);
 
-            await using var insCmd = tx.CreateCommand("""
+            await tx.Sql("""
                 insert into fiscal_event (
                     company_uuid, id, kind, environment, document_id, sequence, model, text, status,
                     messages, next_check_at, created_at, created_by, updated_at, updated_by)
                 values (public.core_company($1), $2, 'correction', $3, $4, $5, 55, $6, 'pending', '[]'::jsonb, $7, $7, $8, $7, $8)
-                """);
-            insCmd.Parameters.AddWithValue(caller.CompanyId);
-            insCmd.Parameters.AddWithValue(eventId);
-            insCmd.Parameters.AddWithValue(doc.Environment);
-            insCmd.Parameters.AddWithValue(id);
-            insCmd.Parameters.AddWithValue(sequence);
-            insCmd.Parameters.AddWithValue(text);
-            insCmd.Parameters.AddWithValue(tx.Now);
-            insCmd.Parameters.AddWithValue(caller.UserId);
-            await insCmd.ExecuteNonQueryAsync(ct);
+                """).ExecuteAsync([caller.CompanyId, eventId, doc.Environment, id, sequence, text, tx.Now, caller.UserId], ct);
             await tx.CommitAsync(ct);
         }
 
@@ -464,7 +452,7 @@ public static partial class FiscalParityEndpoints
 
         await using (var updTx = await db.BeginWriteAsync(caller, ct))
         {
-            await using var updCmd = updTx.CreateCommand("""
+            await updTx.Sql("""
                 update fiscal_event
                 set status = $1,
                     protocol = $2,
@@ -473,17 +461,18 @@ public static partial class FiscalParityEndpoints
                     next_check_at = null,
                     updated_at = $5,
                     updated_by = $6
-                where tenant_id = public.core_tenant($7) and company_uuid = public.core_company($7) and id = $8
-                """);
-            updCmd.Parameters.AddWithValue(finalStatus);
-            updCmd.Parameters.AddWithValue((object?)workerResp.Protocol ?? DBNull.Value);
-            updCmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, msgsJson);
-            updCmd.Parameters.AddWithValue((object?)xmlPath ?? DBNull.Value);
-            updCmd.Parameters.AddWithValue(updTx.Now);
-            updCmd.Parameters.AddWithValue(caller.UserId);
-            updCmd.Parameters.AddWithValue(caller.CompanyId);
-            updCmd.Parameters.AddWithValue(eventId);
-            await updCmd.ExecuteNonQueryAsync(ct);
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $7 and deleted_at is null)
+                  and id = $8
+                """).ExecuteAsync([
+                finalStatus,
+                workerResp.Protocol,
+                PgSql.Typed(NpgsqlDbType.Jsonb, msgsJson),
+                xmlPath,
+                updTx.Now,
+                caller.UserId,
+                caller.CompanyId,
+                eventId
+            ], ct);
             await updTx.CommitAsync(ct);
         }
 
@@ -539,32 +528,31 @@ public static partial class FiscalParityEndpoints
             string? customerEmail = null;
             if (doc.SourceType == "service_order")
             {
-                await using var pCmd = new NpgsqlCommand("""
+                var pCmd = conn.Sql("""
                     select p.email
                     from active_service_order so
                     join active_partner p on p.company_uuid = so.company_uuid and p.id = so.customer_id
-                    where so.tenant_id = public.core_tenant($1) and so.company_uuid = public.core_company($1) and so.id = $2
-                    """, conn);
-                pCmd.Parameters.AddWithValue(caller.CompanyId);
-                pCmd.Parameters.AddWithValue(doc.SourceId);
-                customerEmail = await pCmd.ExecuteScalarAsync(token) as string;
+                    where so.tenant_id = $1 and so.company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and so.id = $3
+                    """);
+                customerEmail = await pCmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, doc.SourceId], token) as string;
             }
             else if (doc.SourceType == "sales_order")
             {
-                await using var pCmd = new NpgsqlCommand("""
+                var pCmd = conn.Sql("""
                     select p.email
                     from active_sales_order so
                     join active_partner p on p.company_uuid = so.company_uuid and p.id = so.customer_id
-                    where so.tenant_id = public.core_tenant($1) and so.company_uuid = public.core_company($1) and so.id = $2
-                    """, conn);
-                pCmd.Parameters.AddWithValue(caller.CompanyId);
-                pCmd.Parameters.AddWithValue(doc.SourceId);
-                customerEmail = await pCmd.ExecuteScalarAsync(token) as string;
+                    where so.tenant_id = $1 and so.company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and so.id = $3
+                    """);
+                customerEmail = await pCmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, doc.SourceId], token) as string;
             }
 
-            await using var cCmd = new NpgsqlCommand("select coalesce(nullif(trade_name, ''), legal_name) from company where id = $1", conn);
-            cCmd.Parameters.AddWithValue(caller.CompanyId);
-            var cname = await cCmd.ExecuteScalarAsync(token) as string ?? "decisao.net";
+            var cCmd = conn.Sql("select coalesce(nullif(trade_name, ''), legal_name) from company where id = $1");
+            var cname = await cCmd.ExecuteScalarAsync([caller.CompanyId], token) as string ?? "decisao.net";
             return (cname, string.IsNullOrWhiteSpace(customerEmail) ? null : customerEmail.Trim());
         }, ct);
 
@@ -602,16 +590,16 @@ public static partial class FiscalParityEndpoints
                     ["subject"] = subject,
                     ["text"] = textBody
                 };
-                await using var outboxCmd = tx.CreateCommand("""
+                await tx.Sql("""
                     insert into public.email_outbox (id, company_id, to_email, template, payload, status, attempts, send_after, sent_at, created_at)
                     values ($1, $2, $3, 'fiscal_document', $4::jsonb, 'pending', 0, $5, null, $5)
-                    """);
-                outboxCmd.Parameters.AddWithValue(Guid.CreateVersion7());
-                outboxCmd.Parameters.AddWithValue(caller.CompanyId);
-                outboxCmd.Parameters.AddWithValue(recipient);
-                outboxCmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, payload.ToJsonString());
-                outboxCmd.Parameters.AddWithValue(tx.Now);
-                await outboxCmd.ExecuteNonQueryAsync(ct);
+                    """).ExecuteAsync([
+                    Guid.CreateVersion7(),
+                    caller.CompanyId,
+                    recipient,
+                    PgSql.Typed(NpgsqlDbType.Jsonb, payload.ToJsonString()),
+                    tx.Now
+                ], ct);
             }
             await tx.CommitAsync(ct);
         }
@@ -659,9 +647,8 @@ public static partial class FiscalParityEndpoints
             {
                 var emitterName = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
                 {
-                    await using var cmd = new NpgsqlCommand("select legal_name from company where id = $1", conn);
-                    cmd.Parameters.AddWithValue(caller.CompanyId);
-                    return (await cmd.ExecuteScalarAsync(token) as string) ?? caller.CompanyId;
+                    var cmd = conn.Sql("select legal_name from company where id = $1");
+                    return (await cmd.ExecuteScalarAsync([caller.CompanyId], token) as string) ?? caller.CompanyId;
                 }, ct);
 
                 var pdfBytes = doc.Kind == "nfse"
@@ -689,12 +676,7 @@ public static partial class FiscalParityEndpoints
                 await storage.PutAsync(path, pdfBytes, "application/pdf", "private, max-age=86400", ct);
 
                 await using var tx = await db.BeginWriteAsync(caller, ct);
-                await using var upd = tx.CreateCommand("update fiscal_document set pdf_path = $1, updated_at = $2 where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3) and id = $4");
-                upd.Parameters.AddWithValue(path);
-                upd.Parameters.AddWithValue(tx.Now);
-                upd.Parameters.AddWithValue(caller.CompanyId);
-                upd.Parameters.AddWithValue(id);
-                await upd.ExecuteNonQueryAsync(ct);
+                await tx.Sql("update fiscal_document set pdf_path = $1, updated_at = $2 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $3 and deleted_at is null) and id = $4").ExecuteAsync([path, tx.Now, caller.CompanyId, id], ct);
                 await tx.CommitAsync(ct);
             }
             else
@@ -744,9 +726,8 @@ public static partial class FiscalParityEndpoints
         {
             var (state, cityIbge) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
             {
-                await using var cmd = new NpgsqlCommand("select state, city_ibge_code from company where id = $1", conn);
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                await using var r = await cmd.ExecuteReaderAsync(token);
+                var cmd = conn.Sql("select state, city_ibge_code from company where id = $1");
+                await using var r = await cmd.ExecuteReaderAsync([caller.CompanyId], cancellationToken: token);
                 if (!await r.ReadAsync(token)) return ("SP", (string?)null);
                 return (r.IsDBNull(0) ? "SP" : r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1));
             }, ct);
@@ -824,7 +805,7 @@ public static partial class FiscalParityEndpoints
             : null;
 
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var cmd = tx.CreateCommand("""
+        await tx.Sql("""
             update fiscal_document
             set status = $1,
                 number = $2,
@@ -838,23 +819,24 @@ public static partial class FiscalParityEndpoints
                 next_check_at = $10,
                 updated_at = $11,
                 updated_by = $12
-            where tenant_id = public.core_tenant($13) and company_uuid = public.core_company($13) and id = $14
-            """);
-        cmd.Parameters.AddWithValue(newStatus);
-        cmd.Parameters.AddWithValue((object?)newNumber ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)newVerification ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)newXmlPath ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(newAuthorizedAt.HasValue ? (object)newAuthorizedAt.Value : DBNull.Value);
-        cmd.Parameters.AddWithValue(newCancelledAt.HasValue ? (object)newCancelledAt.Value : DBNull.Value);
-        cmd.Parameters.AddWithValue(newCancelRequestedAt.HasValue ? (object)newCancelRequestedAt.Value : DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)newCancelReason ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, newMessages);
-        cmd.Parameters.AddWithValue(nextCheckAt.HasValue ? (object)nextCheckAt.Value : DBNull.Value);
-        cmd.Parameters.AddWithValue(tx.Now);
-        cmd.Parameters.AddWithValue(caller.UserId);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue(id);
-        await cmd.ExecuteNonQueryAsync(ct);
+            where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $13 and deleted_at is null)
+              and id = $14
+            """).ExecuteAsync([
+            newStatus,
+            newNumber,
+            newVerification,
+            newXmlPath,
+            newAuthorizedAt.HasValue ? (object)newAuthorizedAt.Value : DBNull.Value,
+            newCancelledAt.HasValue ? (object)newCancelledAt.Value : DBNull.Value,
+            newCancelRequestedAt.HasValue ? (object)newCancelRequestedAt.Value : DBNull.Value,
+            newCancelReason,
+            PgSql.Typed(NpgsqlDbType.Jsonb, newMessages),
+            nextCheckAt.HasValue ? (object)nextCheckAt.Value : DBNull.Value,
+            tx.Now,
+            caller.UserId,
+            caller.CompanyId,
+            id
+        ], ct);
         await tx.CommitAsync(ct);
 
         var updated = await LoadDocumentRowAsync(db, caller.CompanyId, id, ct);
@@ -872,24 +854,21 @@ public static partial class FiscalParityEndpoints
 
         var (items, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cnt = new NpgsqlCommand("select count(*) from fiscal_event where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and kind = 'inutilization'", conn);
-            cnt.Parameters.AddWithValue(caller.CompanyId);
-            var totalCount = (long)(await cnt.ExecuteScalarAsync(token) ?? 0L);
+            var cnt = conn.Sql("select count(*) from fiscal_event where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and kind = 'inutilization'");
+            var totalCount = (long)(await cnt.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid], token) ?? 0L);
 
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, kind, environment, document_id, sequence, model, series, number_start, number_end,
                        year, text, status, protocol, messages::text, xml_path, pdf_path, created_at
                 from fiscal_event
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and kind = 'inutilization'
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and kind = 'inutilization'
                 order by created_at desc, id desc
                 limit $2 offset $3
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(page.Size);
-            cmd.Parameters.AddWithValue(page.Offset);
+                """);
 
             var arr = new JsonArray();
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            await using var r = await cmd.ExecuteReaderAsync([caller.CompanyId, page.Size, page.Offset], cancellationToken: token);
             while (await r.ReadAsync(token))
                 arr.Add((JsonNode)BuildEventView(ReadEventRow(r)));
             return (arr, totalCount);
@@ -992,17 +971,11 @@ public static partial class FiscalParityEndpoints
 
         await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
-            await using (var ensureCmd = tx.CreateCommand("""
+            await tx.Sql("""
                 insert into fiscal_settings (company_uuid, created_at, created_by, updated_at, updated_by)
                 values (public.core_company($1), $2, $3, $2, $3)
                 on conflict (company_uuid) do nothing
-                """))
-            {
-                ensureCmd.Parameters.AddWithValue(caller.CompanyId);
-                ensureCmd.Parameters.AddWithValue(tx.Now);
-                ensureCmd.Parameters.AddWithValue(caller.UserId);
-                await ensureCmd.ExecuteNonQueryAsync(ct);
-            }
+                """).ExecuteAsync([caller.CompanyId, tx.Now, caller.UserId], ct);
 
             bool enabled;
             string configuredEnv;
@@ -1010,18 +983,18 @@ public static partial class FiscalParityEndpoints
             int nextHom;
             int nextProd;
 
-            await using (var fsCmd = tx.CreateCommand("""
-                select c.state,
-                       fs.nfe_enabled, fs.nfe_environment, fs.nfe_series, fs.nfe_next_number_homologacao, fs.nfe_next_number_producao,
-                       fs.nfce_enabled, fs.nfce_environment, fs.nfce_series, fs.nfce_next_number_homologacao, fs.nfce_next_number_producao
-                from fiscal_settings fs
-                join company c on c.company_uuid = fs.company_uuid
-                where fs.tenant_id = public.core_tenant($1) and fs.company_uuid = public.core_company($1)
-                for update of fs
-                """))
             {
-                fsCmd.Parameters.AddWithValue(caller.CompanyId);
-                await using var r = await fsCmd.ExecuteReaderAsync(ct);
+                var fsCmd = tx.Sql("""
+                    select c.state,
+                           fs.nfe_enabled, fs.nfe_environment, fs.nfe_series, fs.nfe_next_number_homologacao, fs.nfe_next_number_producao,
+                           fs.nfce_enabled, fs.nfce_environment, fs.nfce_series, fs.nfce_next_number_homologacao, fs.nfce_next_number_producao
+                    from fiscal_settings fs
+                    join company c on c.company_uuid = fs.company_uuid
+                    where fs.tenant_id = $1 and fs.company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                    for update of fs
+                    """);
+                await using var r = await fsCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid], cancellationToken: ct);
                 if (!await r.ReadAsync(ct))
                     throw ProblemException.NotFound("Empresa");
 
@@ -1069,65 +1042,57 @@ public static partial class FiscalParityEndpoints
             }
 
             var seriesText = series.ToString(CultureInfo.InvariantCulture);
-            await using (var usedCmd = tx.CreateCommand("""
-                select min(number::int)
-                from fiscal_document
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and kind = $2 and environment = $3 and series = $4
-                  and number ~ '^[0-9]+$' and number::int between $5 and $6
-                  and status in ('pending', 'authorized', 'cancelling', 'cancelled', 'denied')
-                """))
             {
-                usedCmd.Parameters.AddWithValue(caller.CompanyId);
-                usedCmd.Parameters.AddWithValue(kind);
-                usedCmd.Parameters.AddWithValue(environment);
-                usedCmd.Parameters.AddWithValue(seriesText);
-                usedCmd.Parameters.AddWithValue(start);
-                usedCmd.Parameters.AddWithValue(end);
-                var usedObj = await usedCmd.ExecuteScalarAsync(ct);
+                var usedCmd = tx.Sql("""
+                    select min(number::int)
+                    from fiscal_document
+                    where tenant_id = $1 and company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and kind = $3 and environment = $4 and series = $5
+                      and number ~ '^[0-9]+$' and number::int between $6 and $7
+                      and status in ('pending', 'authorized', 'cancelling', 'cancelled', 'denied')
+                    """);
+                var usedObj = await usedCmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, kind, environment, seriesText, start, end], ct);
                 if (usedObj is int taken)
                     throw ProblemException.Invalid("start", $"O número {taken} já é de uma {noun}.");
             }
 
-            await using (var dupCmd = tx.CreateCommand("""
-                select exists (
-                    select 1 from fiscal_event
-                    where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and kind = 'inutilization' and model = $2 and environment = $3
-                      and series = $4 and status in ('pending', 'registered')
-                      and number_start <= $6 and number_end >= $5
-                )
-                """))
             {
-                dupCmd.Parameters.AddWithValue(caller.CompanyId);
-                dupCmd.Parameters.AddWithValue(model);
-                dupCmd.Parameters.AddWithValue(environment);
-                dupCmd.Parameters.AddWithValue(series);
-                dupCmd.Parameters.AddWithValue(start);
-                dupCmd.Parameters.AddWithValue(end);
-                if ((bool)(await dupCmd.ExecuteScalarAsync(ct) ?? false))
+                var dupCmd = tx.Sql("""
+                    select exists (
+                        select 1 from fiscal_event
+                        where tenant_id = $1 and company_uuid = $2
+                          and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                          and kind = 'inutilization' and model = $3 and environment = $4
+                          and series = $5 and status in ('pending', 'registered')
+                          and number_start <= $7 and number_end >= $6
+                    )
+                    """);
+                if ((bool)(await dupCmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, model, environment, series, start, end], ct) ?? false))
                     throw ProblemException.Invalid("start", "Parte desses números já foi inutilizada.");
             }
 
             await CheckPlanFiscalLimitAsync(tx.Connection, tx.Transaction, caller.CompanyId, tx.Now, ct);
             fullYear = (short)tx.Now.ToOffset(SaoPauloOffset).Year;
 
-            await using var insCmd = tx.CreateCommand("""
+            await tx.Sql("""
                 insert into fiscal_event (
                     company_uuid, id, kind, environment, model, series, number_start, number_end, year,
                     text, status, messages, next_check_at, created_at, created_by, updated_at, updated_by)
                 values (public.core_company($1), $2, 'inutilization', $3, $4, $5, $6, $7, $8, $9, 'pending', '[]'::jsonb, $10, $10, $11, $10, $11)
-                """);
-            insCmd.Parameters.AddWithValue(caller.CompanyId);
-            insCmd.Parameters.AddWithValue(eventId);
-            insCmd.Parameters.AddWithValue(environment);
-            insCmd.Parameters.AddWithValue(model);
-            insCmd.Parameters.AddWithValue(series);
-            insCmd.Parameters.AddWithValue(start);
-            insCmd.Parameters.AddWithValue(end);
-            insCmd.Parameters.AddWithValue(fullYear);
-            insCmd.Parameters.AddWithValue(reason);
-            insCmd.Parameters.AddWithValue(tx.Now);
-            insCmd.Parameters.AddWithValue(caller.UserId);
-            await insCmd.ExecuteNonQueryAsync(ct);
+                """).ExecuteAsync([
+                caller.CompanyId,
+                eventId,
+                environment,
+                model,
+                series,
+                start,
+                end,
+                fullYear,
+                reason,
+                tx.Now,
+                caller.UserId
+            ], ct);
             await tx.CommitAsync(ct);
         }
 
@@ -1158,7 +1123,7 @@ public static partial class FiscalParityEndpoints
 
         await using (var updTx = await db.BeginWriteAsync(caller, ct))
         {
-            await using var updCmd = updTx.CreateCommand("""
+            await updTx.Sql("""
                 update fiscal_event
                 set status = $1,
                     protocol = $2,
@@ -1167,17 +1132,18 @@ public static partial class FiscalParityEndpoints
                     next_check_at = null,
                     updated_at = $5,
                     updated_by = $6
-                where tenant_id = public.core_tenant($7) and company_uuid = public.core_company($7) and id = $8
-                """);
-            updCmd.Parameters.AddWithValue(finalStatus);
-            updCmd.Parameters.AddWithValue((object?)workerResp.Protocol ?? DBNull.Value);
-            updCmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, msgsJson);
-            updCmd.Parameters.AddWithValue((object?)xmlPath ?? DBNull.Value);
-            updCmd.Parameters.AddWithValue(updTx.Now);
-            updCmd.Parameters.AddWithValue(caller.UserId);
-            updCmd.Parameters.AddWithValue(caller.CompanyId);
-            updCmd.Parameters.AddWithValue(eventId);
-            await updCmd.ExecuteNonQueryAsync(ct);
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $7 and deleted_at is null)
+                  and id = $8
+                """).ExecuteAsync([
+                finalStatus,
+                workerResp.Protocol,
+                PgSql.Typed(NpgsqlDbType.Jsonb, msgsJson),
+                xmlPath,
+                updTx.Now,
+                caller.UserId,
+                caller.CompanyId,
+                eventId
+            ], ct);
             await updTx.CommitAsync(ct);
         }
 
@@ -1202,15 +1168,15 @@ public static partial class FiscalParityEndpoints
         {
             var meta = await LoadStationCompanyMetaAsync(conn, caller.CompanyId, token);
             var stations = new List<NfceStationRow>();
-            await using (var cmd = new NpgsqlCommand("""
-                select id, name, series, seen_at, created_at
-                from nfce_station
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)
-                order by series asc
-                """, conn))
             {
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                await using var r = await cmd.ExecuteReaderAsync(token);
+                var cmd = conn.Sql("""
+                    select id, name, series, seen_at, created_at
+                    from nfce_station
+                    where tenant_id = $1 and company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                    order by series asc
+                    """);
+                await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid], cancellationToken: token);
                 while (await r.ReadAsync(token))
                 {
                     stations.Add(new NfceStationRow(
@@ -1239,15 +1205,15 @@ public static partial class FiscalParityEndpoints
         {
             var meta = await LoadStationCompanyMetaAsync(conn, caller.CompanyId, token);
             NfceStationRow? st = null;
-            await using (var cmd = new NpgsqlCommand("""
-                select id, name, series, seen_at, created_at
-                from nfce_station
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
-                """, conn))
             {
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                cmd.Parameters.AddWithValue(id);
-                await using var r = await cmd.ExecuteReaderAsync(token);
+                var cmd = conn.Sql("""
+                    select id, name, series, seen_at, created_at
+                    from nfce_station
+                    where tenant_id = $1 and company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and id = $3
+                    """);
+                await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: token);
                 if (await r.ReadAsync(token))
                 {
                     st = new NfceStationRow(
@@ -1287,16 +1253,16 @@ public static partial class FiscalParityEndpoints
         await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             NfceStationRow? existing = null;
-            await using (var findCmd = tx.CreateCommand("""
-                select id, name, series, seen_at, created_at
-                from nfce_station
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
-                for update
-                """))
             {
-                findCmd.Parameters.AddWithValue(caller.CompanyId);
-                findCmd.Parameters.AddWithValue(id);
-                await using var r = await findCmd.ExecuteReaderAsync(ct);
+                var findCmd = tx.Sql("""
+                    select id, name, series, seen_at, created_at
+                    from nfce_station
+                    where tenant_id = $1 and company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and id = $3
+                    for update
+                    """);
+                await using var r = await findCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: ct);
                 if (await r.ReadAsync(ct))
                 {
                     existing = new NfceStationRow(
@@ -1314,31 +1280,29 @@ public static partial class FiscalParityEndpoints
                 await FiscalSeries.LockStationsAsync(tx, caller, ct);
 
                 short apiSeries = 1;
-                await using (var fsCmd = tx.CreateCommand("select coalesce(nfce_series, 1::smallint) from fiscal_settings where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)"))
                 {
-                    fsCmd.Parameters.AddWithValue(caller.CompanyId);
-                    var sObj = await fsCmd.ExecuteScalarAsync(ct);
+                    var fsCmd = tx.Sql("select coalesce(nfce_series, 1::smallint) from fiscal_settings where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)");
+                    var sObj = await fsCmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid], ct);
                     if (sObj is not null and not DBNull)
                         apiSeries = Convert.ToInt16(sObj, CultureInfo.InvariantCulture);
                 }
 
                 short? freeSeries = null;
-                await using (var freeCmd = tx.CreateCommand("""
-                    select n::smallint
-                    from generate_series(1, $1) n
-                    where n <> $2
-                      and not exists (select 1 from fiscal_series f where f.tenant_id = public.core_tenant($3)
-                          and f.company_uuid = public.core_company($3) and f.cnpj = $3 and f.model = 65 and f.series = n)
-                      and not exists (select 1 from nfce_station t where t.tenant_id = public.core_tenant($3) and t.company_uuid = public.core_company($3) and t.series = n)
-                      and not exists (select 1 from fiscal_document d where d.tenant_id = public.core_tenant($3) and d.company_uuid = public.core_company($3) and d.kind = 'nfce' and d.series = n::text)
-                    order by n
-                    limit 1
-                    """))
                 {
-                    freeCmd.Parameters.AddWithValue(MaxStationSeries);
-                    freeCmd.Parameters.AddWithValue((int)apiSeries);
-                    freeCmd.Parameters.AddWithValue(caller.CompanyId);
-                    var fObj = await freeCmd.ExecuteScalarAsync(ct);
+                    var freeCmd = tx.Sql("""
+                        select n::smallint
+                        from generate_series(1, $1) n
+                        where n <> $2
+                          and not exists (select 1 from fiscal_series f where (f.tenant_id, f.company_uuid) = (select tenant_id, company_uuid from public.company where id = $3 and deleted_at is null)
+                            and f.cnpj = $3 and f.model = 65 and f.series = n)
+                          and not exists (select 1 from nfce_station t where (t.tenant_id, t.company_uuid) = (select tenant_id, company_uuid from public.company where id = $3 and deleted_at is null)
+                            and t.series = n)
+                          and not exists (select 1 from fiscal_document d where (d.tenant_id, d.company_uuid) = (select tenant_id, company_uuid from public.company where id = $3 and deleted_at is null)
+                            and d.kind = 'nfce' and d.series = n::text)
+                        order by n
+                        limit 1
+                        """);
+                    var fObj = await freeCmd.ExecuteScalarAsync([MaxStationSeries, (int)apiSeries, caller.CompanyId], ct);
                     if (fObj is short fVal) freeSeries = fVal;
                 }
 
@@ -1348,32 +1312,21 @@ public static partial class FiscalParityEndpoints
                         "Todas as séries da NFC-e estão em uso.");
                 }
 
-                await using var insCmd = tx.CreateCommand("""
+                await tx.Sql("""
                     insert into nfce_station (company_uuid, id, name, series, seen_at, created_at, created_by)
                     values (public.core_company($1), $2, $3, $4, $5, $5, $6)
-                    """);
-                insCmd.Parameters.AddWithValue(caller.CompanyId);
-                insCmd.Parameters.AddWithValue(id);
-                insCmd.Parameters.AddWithValue(name);
-                insCmd.Parameters.AddWithValue(freeSeries.Value);
-                insCmd.Parameters.AddWithValue(tx.Now);
-                insCmd.Parameters.AddWithValue(caller.UserId);
-                await insCmd.ExecuteNonQueryAsync(ct);
+                    """).ExecuteAsync([caller.CompanyId, id, name, freeSeries.Value, tx.Now, caller.UserId], ct);
 
                 station = new NfceStationRow(id, name, freeSeries.Value, tx.Now, tx.Now);
             }
             else
             {
-                await using var updCmd = tx.CreateCommand("""
+                await tx.Sql("""
                     update nfce_station
                     set name = $1, seen_at = $2
-                    where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3) and id = $4
-                    """);
-                updCmd.Parameters.AddWithValue(name);
-                updCmd.Parameters.AddWithValue(tx.Now);
-                updCmd.Parameters.AddWithValue(caller.CompanyId);
-                updCmd.Parameters.AddWithValue(id);
-                await updCmd.ExecuteNonQueryAsync(ct);
+                    where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $3 and deleted_at is null)
+                      and id = $4
+                    """).ExecuteAsync([name, tx.Now, caller.CompanyId, id], ct);
 
                 station = existing with { Name = name, SeenAt = tx.Now };
             }
@@ -1423,15 +1376,15 @@ public static partial class FiscalParityEndpoints
         var (station, alreadyUsed, existingEvent) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             NfceStationRow? st = null;
-            await using (var stCmd = new NpgsqlCommand("""
-                select id, name, series, seen_at, created_at
-                from nfce_station
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
-                """, conn))
             {
-                stCmd.Parameters.AddWithValue(caller.CompanyId);
-                stCmd.Parameters.AddWithValue(id);
-                await using var r = await stCmd.ExecuteReaderAsync(token);
+                var stCmd = conn.Sql("""
+                    select id, name, series, seen_at, created_at
+                    from nfce_station
+                    where tenant_id = $1 and company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and id = $3
+                    """);
+                await using var r = await stCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: token);
                 if (await r.ReadAsync(token))
                 {
                     st = new NfceStationRow(r.GetGuid(0), r.GetString(1), r.GetInt16(2),
@@ -1445,36 +1398,32 @@ public static partial class FiscalParityEndpoints
             var seriesText = st.Series.ToString(CultureInfo.InvariantCulture);
             var numText = number.ToString(CultureInfo.InvariantCulture);
 
-            await using var usedCmd = new NpgsqlCommand("""
+            var usedCmd = conn.Sql("""
                 select exists (
                     select 1 from fiscal_document
-                    where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and kind = 'nfce' and environment = $2 and series = $3 and number = $4
+                    where tenant_id = $1 and company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and kind = 'nfce' and environment = $3 and series = $4 and number = $5
                 )
-                """, conn);
-            usedCmd.Parameters.AddWithValue(caller.CompanyId);
-            usedCmd.Parameters.AddWithValue(environment);
-            usedCmd.Parameters.AddWithValue(seriesText);
-            usedCmd.Parameters.AddWithValue(numText);
-            var used = (bool)(await usedCmd.ExecuteScalarAsync(token) ?? false);
+                """);
+            var used = (bool)(await usedCmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, environment, seriesText, numText], token) ?? false);
 
             FiscalEventRow? kept = null;
             if (!used)
             {
-                await using var evCmd = new NpgsqlCommand("""
+                var evCmd = conn.Sql("""
                     select id, kind, environment, document_id, sequence, model, series, number_start, number_end,
                            year, text, status, protocol, messages::text, xml_path, pdf_path, created_at
                     from fiscal_event
-                    where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and kind = 'inutilization' and model = 65 and environment = $2
-                      and series = $3 and status in ('pending', 'registered')
-                      and number_start <= $4 and number_end >= $4
+                    where tenant_id = $1 and company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and kind = 'inutilization' and model = 65 and environment = $3
+                      and series = $4 and status in ('pending', 'registered')
+                      and number_start <= $5 and number_end >= $5
                     order by created_at asc
                     limit 1
-                    """, conn);
-                evCmd.Parameters.AddWithValue(caller.CompanyId);
-                evCmd.Parameters.AddWithValue(environment);
-                evCmd.Parameters.AddWithValue(st.Series);
-                evCmd.Parameters.AddWithValue(number);
-                await using var er = await evCmd.ExecuteReaderAsync(token);
+                    """);
+                await using var er = await evCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, environment, st.Series, number], cancellationToken: token);
                 if (await er.ReadAsync(token))
                     kept = ReadEventRow(er);
             }
@@ -1547,7 +1496,7 @@ public static partial class FiscalParityEndpoints
 
         await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
-            await using var cmd = tx.CreateCommand("""
+            await tx.Sql("""
                 insert into fiscal_settings (
                     company_uuid, nfse_prefecture_sealed, created_at, created_by, updated_at, updated_by)
                 values (public.core_company($1), $2, $3, $4, $3, $4)
@@ -1555,12 +1504,7 @@ public static partial class FiscalParityEndpoints
                     nfse_prefecture_sealed = excluded.nfse_prefecture_sealed,
                     updated_at = excluded.updated_at,
                     updated_by = excluded.updated_by
-                """);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue((object?)sealedPayload ?? DBNull.Value);
-            cmd.Parameters.AddWithValue(tx.Now);
-            cmd.Parameters.AddWithValue(caller.UserId);
-            await cmd.ExecuteNonQueryAsync(ct);
+                """).ExecuteAsync([caller.CompanyId, sealedPayload, tx.Now, caller.UserId], ct);
             await tx.CommitAsync(ct);
         }
 
@@ -1612,9 +1556,8 @@ public static partial class FiscalParityEndpoints
             {
                 var companyName = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
                 {
-                    await using var cmd = new NpgsqlCommand("select legal_name from company where id = $1", conn);
-                    cmd.Parameters.AddWithValue(caller.CompanyId);
-                    return (await cmd.ExecuteScalarAsync(token) as string) ?? caller.CompanyId;
+                    var cmd = conn.Sql("select legal_name from company where id = $1");
+                    return (await cmd.ExecuteScalarAsync([caller.CompanyId], token) as string) ?? caller.CompanyId;
                 }, ct);
 
                 var pdfBytes = await RenderEventPdfAsync(ev, companyName, caller.CompanyId, ct);
@@ -1622,12 +1565,7 @@ public static partial class FiscalParityEndpoints
                 await storage.PutAsync(path, pdfBytes, "application/pdf", "private, max-age=86400", ct);
 
                 await using var tx = await db.BeginWriteAsync(caller, ct);
-                await using var upd = tx.CreateCommand("update fiscal_event set pdf_path = $1, updated_at = $2 where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3) and id = $4");
-                upd.Parameters.AddWithValue(path);
-                upd.Parameters.AddWithValue(tx.Now);
-                upd.Parameters.AddWithValue(caller.CompanyId);
-                upd.Parameters.AddWithValue(id);
-                await upd.ExecuteNonQueryAsync(ct);
+                await tx.Sql("update fiscal_event set pdf_path = $1, updated_at = $2 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $3 and deleted_at is null) and id = $4").ExecuteAsync([path, tx.Now, caller.CompanyId, id], ct);
                 await tx.CommitAsync(ct);
             }
             else
@@ -1677,17 +1615,14 @@ public static partial class FiscalParityEndpoints
         {
             var (state, docAccessKey) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
             {
-                await using var cCmd = new NpgsqlCommand("select state from company where id = $1", conn);
-                cCmd.Parameters.AddWithValue(caller.CompanyId);
-                var st = (await cCmd.ExecuteScalarAsync(token) as string) ?? "SP";
+                var cCmd = conn.Sql("select state from company where id = $1");
+                var st = (await cCmd.ExecuteScalarAsync([caller.CompanyId], token) as string) ?? "SP";
 
                 string? accessKey = null;
                 if (ev.DocumentId.HasValue)
                 {
-                    await using var dCmd = new NpgsqlCommand("select access_key from fiscal_document where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn);
-                    dCmd.Parameters.AddWithValue(caller.CompanyId);
-                    dCmd.Parameters.AddWithValue(ev.DocumentId.Value);
-                    accessKey = await dCmd.ExecuteScalarAsync(token) as string;
+                    var dCmd = conn.Sql("select access_key from fiscal_document where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and id = $3");
+                    accessKey = await dCmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, ev.DocumentId.Value], token) as string;
                 }
                 return (st, accessKey);
             }, ct);
@@ -1753,7 +1688,7 @@ public static partial class FiscalParityEndpoints
             : (now - ev.CreatedAt > TimeSpan.FromHours(1) ? now.AddMinutes(10) : now.AddSeconds(30));
 
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var cmd = tx.CreateCommand("""
+        await tx.Sql("""
             update fiscal_event
             set status = $1,
                 protocol = $2,
@@ -1762,18 +1697,19 @@ public static partial class FiscalParityEndpoints
                 next_check_at = $5,
                 updated_at = $6,
                 updated_by = $7
-            where tenant_id = public.core_tenant($8) and company_uuid = public.core_company($8) and id = $9
-            """);
-        cmd.Parameters.AddWithValue(newStatus);
-        cmd.Parameters.AddWithValue((object?)newProtocol ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, newMessages);
-        cmd.Parameters.AddWithValue((object?)newXmlPath ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(nextCheckAt.HasValue ? (object)nextCheckAt.Value : DBNull.Value);
-        cmd.Parameters.AddWithValue(tx.Now);
-        cmd.Parameters.AddWithValue(caller.UserId);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue(id);
-        await cmd.ExecuteNonQueryAsync(ct);
+            where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $8 and deleted_at is null)
+              and id = $9
+            """).ExecuteAsync([
+            newStatus,
+            newProtocol,
+            PgSql.Typed(NpgsqlDbType.Jsonb, newMessages),
+            newXmlPath,
+            nextCheckAt.HasValue ? (object)nextCheckAt.Value : DBNull.Value,
+            tx.Now,
+            caller.UserId,
+            caller.CompanyId,
+            id
+        ], ct);
         await tx.CommitAsync(ct);
 
         var updated = await LoadEventRowAsync(db, caller.CompanyId, id, ct);
@@ -1848,23 +1784,22 @@ public static partial class FiscalParityEndpoints
     private static async Task<FiscalDocRow> LoadDocumentRowAsync(DbSession db, string tenantId, Guid id, CancellationToken ct) =>
         await db.ReadAsync(tenantId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, kind, environment, source_type, source_id, source_code, status, series, number,
                        access_key, verification_code, link_url, qr_code, consult_url, (contingency is not null),
                        customer_name, amount, messages::text, issued_at, authorized_at, cancel_reason,
                        cancelled_at, created_at, xml_path, pdf_path, cancel_requested_at
                 from fiscal_document
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
-                """, conn);
-            cmd.Parameters.AddWithValue(tenantId);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and id = $2
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([tenantId, id], cancellationToken: token);
             if (!await r.ReadAsync(token))
                 throw ProblemException.NotFound("Documento fiscal");
             return ReadDocumentRow(r);
         }, ct);
 
-    private static FiscalDocRow ReadDocumentRow(NpgsqlDataReader r) => new(
+    private static FiscalDocRow ReadDocumentRow(DbDataReader r) => new(
         Id: r.GetGuid(0),
         Kind: r.GetString(1),
         Environment: r.GetString(2),
@@ -1927,17 +1862,16 @@ public static partial class FiscalParityEndpoints
 
         var corrections = await db.ReadAsync(tenantId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, kind, environment, document_id, sequence, model, series, number_start, number_end,
                        year, text, status, protocol, messages::text, xml_path, pdf_path, created_at
                 from fiscal_event
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and document_id = $2
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and document_id = $2
                 order by created_at asc, id asc
-                """, conn);
-            cmd.Parameters.AddWithValue(tenantId);
-            cmd.Parameters.AddWithValue(doc.Id);
+                """);
             var arr = new JsonArray();
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            await using var r = await cmd.ExecuteReaderAsync([tenantId, doc.Id], cancellationToken: token);
             while (await r.ReadAsync(token))
                 arr.Add((JsonNode)BuildEventView(ReadEventRow(r)));
             return arr;
@@ -1950,21 +1884,20 @@ public static partial class FiscalParityEndpoints
     private static async Task<FiscalEventRow> LoadEventRowAsync(DbSession db, string tenantId, Guid id, CancellationToken ct) =>
         await db.ReadAsync(tenantId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, kind, environment, document_id, sequence, model, series, number_start, number_end,
                        year, text, status, protocol, messages::text, xml_path, pdf_path, created_at
                 from fiscal_event
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
-                """, conn);
-            cmd.Parameters.AddWithValue(tenantId);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and id = $2
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([tenantId, id], cancellationToken: token);
             if (!await r.ReadAsync(token))
                 throw ProblemException.NotFound("Evento fiscal");
             return ReadEventRow(r);
         }, ct);
 
-    private static FiscalEventRow ReadEventRow(NpgsqlDataReader r) => new(
+    private static FiscalEventRow ReadEventRow(DbDataReader r) => new(
         Id: r.GetGuid(0),
         Kind: r.GetString(1),
         Environment: r.GetString(2),
@@ -2018,15 +1951,14 @@ public static partial class FiscalParityEndpoints
         var nfceEnabled = false;
         var nfceEnv = "homologacao";
 
-        await using (var cmd = new NpgsqlCommand("""
-            select c.city_ibge_code, coalesce(fs.nfce_enabled, false), coalesce(fs.nfce_environment, 'homologacao')
-            from company c
-            left join fiscal_settings fs on fs.company_uuid = c.company_uuid
-            where c.id = $1
-            """, conn))
         {
-            cmd.Parameters.AddWithValue(tenantId);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = conn.Sql("""
+                select c.city_ibge_code, coalesce(fs.nfce_enabled, false), coalesce(fs.nfce_environment, 'homologacao')
+                from company c
+                left join fiscal_settings fs on fs.company_uuid = c.company_uuid
+                where c.id = $1
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([tenantId], cancellationToken: ct);
             if (!await r.ReadAsync(ct))
                 throw ProblemException.NotFound("Empresa");
             cityIbge = r.IsDBNull(0) ? null : r.GetString(0);
@@ -2036,18 +1968,17 @@ public static partial class FiscalParityEndpoints
 
         string? qrCodeUrl = null;
         string? consultUrl = null;
-        await using (var urlCmd = new NpgsqlCommand("""
-            select qr_code, consult_url
-            from fiscal_document
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and kind = 'nfce' and environment = $2
-              and qr_code is not null and consult_url is not null
-            order by (authorized_at is null), authorized_at desc
-            limit 1
-            """, conn))
         {
-            urlCmd.Parameters.AddWithValue(tenantId);
-            urlCmd.Parameters.AddWithValue(nfceEnv);
-            await using var r = await urlCmd.ExecuteReaderAsync(ct);
+            var urlCmd = conn.Sql("""
+                select qr_code, consult_url
+                from fiscal_document
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and kind = 'nfce' and environment = $2
+                  and qr_code is not null and consult_url is not null
+                order by (authorized_at is null), authorized_at desc
+                limit 1
+                """);
+            await using var r = await urlCmd.ExecuteReaderAsync([tenantId, nfceEnv], cancellationToken: ct);
             if (await r.ReadAsync(ct))
             {
                 var rawQr = r.GetString(0);
@@ -2067,22 +1998,25 @@ public static partial class FiscalParityEndpoints
         StationCompanyMeta meta,
         CancellationToken ct)
     {
-        await using var nextCmd = new NpgsqlCommand("""
+        var nextCmd = conn.Sql("""
             select greatest(
                 (select coalesce(max(number::bigint), 0)
                  from fiscal_document
-                 where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and kind = 'nfce' and environment = $2 and series = $3 and number ~ '^[0-9]+$'),
+                 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                   and kind = 'nfce' and environment = $2 and series = $3 and number ~ '^[0-9]+$'),
                 (select coalesce(max(number_end), 0)
                  from fiscal_event
-                 where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and kind = 'inutilization' and model = 65 and environment = $2 and series = $4
+                 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                   and kind = 'inutilization' and model = 65 and environment = $2 and series = $4
                    and status in ('pending', 'registered'))
             )
-            """, conn);
-        nextCmd.Parameters.AddWithValue(tenantId);
-        nextCmd.Parameters.AddWithValue(meta.NfceEnvironment);
-        nextCmd.Parameters.AddWithValue(st.Series.ToString(CultureInfo.InvariantCulture));
-        nextCmd.Parameters.AddWithValue(st.Series);
-        var last = (long)(await nextCmd.ExecuteScalarAsync(ct) ?? 0L);
+            """);
+        var last = (long)(await nextCmd.ExecuteScalarAsync([
+            tenantId,
+            meta.NfceEnvironment,
+            st.Series.ToString(CultureInfo.InvariantCulture),
+            st.Series
+        ], ct) ?? 0L);
 
         var ufCode = 0;
         if (meta.CityIbgeCode is { Length: >= 2 } ibge)
@@ -2117,7 +2051,7 @@ public static partial class FiscalParityEndpoints
     private static async Task<JsonObject> LoadFiscalSettingsViewAsync(DbSession db, string tenantId, CancellationToken ct) =>
         await db.ReadAsync(tenantId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select c.tax_regime, c.email, c.street, c.number, c.district, c.zip_code, c.city_ibge_code, c.state,
                        c.state_registration, c.municipal_registration,
                        coalesce(fs.nfe_enabled, false), coalesce(fs.nfe_environment, 'homologacao'),
@@ -2137,9 +2071,8 @@ public static partial class FiscalParityEndpoints
                 from company c
                 left join fiscal_settings fs on fs.company_uuid = c.company_uuid
                 where c.id = $1
-                """, conn);
-            cmd.Parameters.AddWithValue(tenantId);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([tenantId], cancellationToken: token);
             if (!await r.ReadAsync(token))
                 throw ProblemException.NotFound("Empresa");
 
@@ -2249,23 +2182,21 @@ public static partial class FiscalParityEndpoints
         DateTimeOffset now,
         CancellationToken ct)
     {
-        await using (var lockCmd = new NpgsqlCommand("select 1 from subscription where tenant_id = public.core_tenant($1) for update", conn, tx))
         {
-            lockCmd.Parameters.AddWithValue(companyId);
-            await lockCmd.ExecuteScalarAsync(ct);
+            var lockCmd = conn.Sql("select 1 from subscription where tenant_id = (select tenant_id from public.company where id = $1 and deleted_at is null) for update", tx);
+            await lockCmd.ExecuteScalarAsync([companyId], ct);
         }
 
         string? planName = null;
         int? maxDocs = null;
-        await using (var planCmd = new NpgsqlCommand("""
-            select p.name, p.max_fiscal_documents
-            from subscription s
-            join plan p on p.id = s.plan_id
-            where s.tenant_id = public.core_tenant($1)
-            """, conn, tx))
         {
-            planCmd.Parameters.AddWithValue(companyId);
-            await using var r = await planCmd.ExecuteReaderAsync(ct);
+            var planCmd = conn.Sql("""
+                select p.name, p.max_fiscal_documents
+                from subscription s
+                join plan p on p.id = s.plan_id
+                where s.tenant_id = (select tenant_id from public.company where id = $1 and deleted_at is null)
+                """, tx);
+            await using var r = await planCmd.ExecuteReaderAsync([companyId], cancellationToken: ct);
             if (await r.ReadAsync(ct))
             {
                 planName = r.GetString(0);
@@ -2279,13 +2210,13 @@ public static partial class FiscalParityEndpoints
         var local = now.ToOffset(SaoPauloOffset);
         var monthStart = new DateTimeOffset(local.Year, local.Month, 1, 0, 0, 0, SaoPauloOffset).ToUniversalTime();
 
-        await using var cntCmd = new NpgsqlCommand("""
-            select (select count(*) from fiscal_document where tenant_id = public.core_tenant($1) and created_at >= $2)
-                 + (select count(*) from fiscal_event where tenant_id = public.core_tenant($1) and created_at >= $2)
-            """, conn, tx);
-        cntCmd.Parameters.AddWithValue(companyId);
-        cntCmd.Parameters.AddWithValue(monthStart);
-        var used = (long)(await cntCmd.ExecuteScalarAsync(ct) ?? 0L);
+        var cntCmd = conn.Sql("""
+            select (select count(*) from fiscal_document where tenant_id = (select tenant_id from public.company where id = $1 and deleted_at is null)
+              and created_at >= $2)
+                 + (select count(*) from fiscal_event where tenant_id = (select tenant_id from public.company where id = $1 and deleted_at is null)
+                   and created_at >= $2)
+            """, tx);
+        var used = (long)(await cntCmd.ExecuteScalarAsync([companyId, monthStart], ct) ?? 0L);
 
         if (used >= maxDocs.Value)
         {

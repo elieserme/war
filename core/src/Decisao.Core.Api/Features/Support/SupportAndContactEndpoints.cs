@@ -5,7 +5,6 @@ using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
 using Decisao.Core.Api.Infrastructure.Serialization;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Support;
 
@@ -50,22 +49,23 @@ public static class SupportAndContactEndpoints
         var created = await db.WriteGlobalAsync(async (conn, tx, token) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 insert into contact_message (
                     id, name, email, phone, subject, message, locale, status, ip, last_activity_at, created_at, updated_at)
                 values ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, $9, $9)
                 returning number
-                """, conn, tx);
-            cmd.Parameters.AddWithValue(id);
-            cmd.Parameters.AddWithValue(req.Name.Trim());
-            cmd.Parameters.AddWithValue(req.Email.Trim().ToLowerInvariant());
-            cmd.Parameters.AddWithValue((object?)req.Phone?.Trim() ?? DBNull.Value);
-            cmd.Parameters.AddWithValue(req.Subject.Trim());
-            cmd.Parameters.AddWithValue(req.Message.Trim());
-            cmd.Parameters.AddWithValue(locale);
-            cmd.Parameters.AddWithValue((object?)ip ?? DBNull.Value);
-            cmd.Parameters.AddWithValue(now);
-            var number = (long)(await cmd.ExecuteScalarAsync(token) ?? 0L);
+                """, tx);
+            var number = (long)(await cmd.ExecuteScalarAsync([
+                id,
+                req.Name.Trim(),
+                req.Email.Trim().ToLowerInvariant(),
+                (object?)req.Phone?.Trim() ?? DBNull.Value,
+                req.Subject.Trim(),
+                req.Message.Trim(),
+                locale,
+                ip,
+                now
+            ], token) ?? 0L);
 
             return new ContactMessageCreatedResponse(id.ToString(), number, "open", FormatInstant(now));
         }, ct);

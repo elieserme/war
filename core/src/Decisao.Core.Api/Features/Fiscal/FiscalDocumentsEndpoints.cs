@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -41,7 +42,7 @@ public static class FiscalDocumentsEndpoints
 
         var (items, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            var where = new List<string> { "tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)" };
+            var where = new List<string> { "(tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)" };
             var args = new List<object> { caller.CompanyId };
             if (!string.IsNullOrEmpty(kind))
             {
@@ -65,16 +66,15 @@ public static class FiscalDocumentsEndpoints
             }
 
             var whereSql = string.Join(" and ", where);
-            await using var countCmd = new NpgsqlCommand($"select count(*) from fiscal_document where {whereSql}", conn);
-            foreach (var a in args) countCmd.Parameters.AddWithValue(a);
-            var totalCount = (long)(await countCmd.ExecuteScalarAsync(token) ?? 0L);
+            var countCmd = conn.Sql($"select count(*) from fiscal_document where {whereSql}");
+            var totalCount = (long)(await countCmd.ExecuteScalarAsync([.. args], token) ?? 0L);
 
             args.Add(page.Size);
             var limitParam = args.Count;
             args.Add(page.Offset);
             var offsetParam = args.Count;
 
-            await using var cmd = new NpgsqlCommand($"""
+            var cmd = conn.Sql($"""
                 select id, kind, environment, source_type, source_id, source_code, status, series, number,
                        access_key, verification_code, link_url, customer_name, amount, messages::text,
                        xml_path, pdf_path, issued_at, authorized_at, cancel_reason, cancelled_at, created_at
@@ -82,11 +82,10 @@ public static class FiscalDocumentsEndpoints
                 where {whereSql}
                 order by created_at desc nulls last, id desc
                 limit ${limitParam} offset ${offsetParam}
-                """, conn);
-            foreach (var a in args) cmd.Parameters.AddWithValue(a);
+                """);
 
             var list = new List<FiscalDocumentResponse>();
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            await using var r = await cmd.ExecuteReaderAsync([.. args], cancellationToken: token);
             while (await r.ReadAsync(token))
                 list.Add(ReadDocument(r));
             return (list.ToArray(), totalCount);
@@ -108,12 +107,8 @@ public static class FiscalDocumentsEndpoints
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "fiscal.read", ct);
         var (xmlPath, kind, number) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand(
-                "select xml_path, kind, coalesce(number, id::text) from fiscal_document where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2",
-                conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            var cmd = conn.Sql("select xml_path, kind, coalesce(number, id::text) from fiscal_document where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and id = $3");
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: token);
             if (!await r.ReadAsync(token))
                 throw ProblemException.NotFound("Documento fiscal");
             return (r.IsDBNull(0) ? null : r.GetString(0), r.GetString(1), r.GetString(2));
@@ -134,17 +129,17 @@ public static class FiscalDocumentsEndpoints
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "fiscal.read", ct);
         var row = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select fd.pdf_path, fd.kind, coalesce(fd.series, '1'), coalesce(fd.number, '0'), fd.access_key,
                        fd.environment, fd.status, coalesce(fd.customer_name, 'Consumidor'), fd.amount, fd.source_code,
                        c.legal_name, c.id
                 from fiscal_document fd
                 join company c on c.company_uuid = fd.company_uuid
-                where fd.tenant_id = public.core_tenant($1) and fd.company_uuid = public.core_company($1) and fd.id = $2
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                where fd.tenant_id = $1 and fd.company_uuid = $2
+                  and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                  and fd.id = $3
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: token);
             if (!await r.ReadAsync(token))
                 throw ProblemException.NotFound("Documento fiscal");
             return (
@@ -265,35 +260,35 @@ public static class FiscalDocumentsEndpoints
         var requestJson = JsonSerializer.Serialize(req, AppJsonContext.Default.EmitFiscalRequest);
 
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var insertCmd = tx.CreateCommand("""
+        await tx.Sql("""
             insert into fiscal_document (
                 company_uuid, id, kind, environment, source_type, source_id, source_code, status,
                 series, number, access_key, verification_code, customer_name, amount, request, messages,
                 issued_at, authorized_at, xml_path, pdf_path, created_at, created_by, updated_at, updated_by)
             values (public.core_company($1), $2, $3, $4, 'sales_order', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15::jsonb,
                     $16, $17, $18, $19, $16, $20, $16, $20)
-            """);
-        insertCmd.Parameters.AddWithValue(caller.CompanyId);
-        insertCmd.Parameters.AddWithValue(docId);
-        insertCmd.Parameters.AddWithValue(kind);
-        insertCmd.Parameters.AddWithValue(prep.Environment);
-        insertCmd.Parameters.AddWithValue(saleId);
-        insertCmd.Parameters.AddWithValue(prep.SaleCode);
-        insertCmd.Parameters.AddWithValue(status);
-        insertCmd.Parameters.AddWithValue(prep.BuildContext.Series.ToString(CultureInfo.InvariantCulture));
-        insertCmd.Parameters.AddWithValue(prep.BuildContext.Number.ToString(CultureInfo.InvariantCulture));
-        insertCmd.Parameters.AddWithValue(finalAccessKey);
-        insertCmd.Parameters.AddWithValue((object?)workerResp.Protocol ?? DBNull.Value);
-        insertCmd.Parameters.AddWithValue((object?)prep.BuildContext.CustomerName ?? DBNull.Value);
-        insertCmd.Parameters.AddWithValue(prep.BuildContext.TotalAmount);
-        insertCmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, requestJson);
-        insertCmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, messagesJson);
-        insertCmd.Parameters.AddWithValue(tx.Now);
-        insertCmd.Parameters.AddWithValue(workerResp.Authorized ? (object)tx.Now : DBNull.Value);
-        insertCmd.Parameters.AddWithValue(xmlPath);
-        insertCmd.Parameters.AddWithValue(pdfPath);
-        insertCmd.Parameters.AddWithValue(caller.UserId);
-        await insertCmd.ExecuteNonQueryAsync(ct);
+            """).ExecuteAsync([
+            caller.CompanyId,
+            docId,
+            kind,
+            prep.Environment,
+            saleId,
+            prep.SaleCode,
+            status,
+            prep.BuildContext.Series.ToString(CultureInfo.InvariantCulture),
+            prep.BuildContext.Number.ToString(CultureInfo.InvariantCulture),
+            finalAccessKey,
+            workerResp.Protocol,
+            prep.BuildContext.CustomerName,
+            prep.BuildContext.TotalAmount,
+            PgSql.Typed(NpgsqlDbType.Jsonb, requestJson),
+            PgSql.Typed(NpgsqlDbType.Jsonb, messagesJson),
+            tx.Now,
+            workerResp.Authorized ? (object)tx.Now : DBNull.Value,
+            xmlPath,
+            pdfPath,
+            caller.UserId
+        ], ct);
         await tx.CommitAsync(ct);
 
         var created = await LoadDocumentAsync(db, caller.CompanyId, docId, ct);
@@ -317,7 +312,7 @@ public static class FiscalDocumentsEndpoints
 
         var data = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select so.code, so.status, so.subtotal_services, so.total, so.reported_issue,
                        p.name, p.document,
                        c.legal_name, c.municipal_registration, c.city_ibge_code,
@@ -327,11 +322,11 @@ public static class FiscalDocumentsEndpoints
                 join active_partner p on p.company_uuid = so.company_uuid and p.id = so.customer_id
                 join company c on c.company_uuid = so.company_uuid
                 left join fiscal_settings fs on fs.company_uuid = so.company_uuid
-                where so.tenant_id = public.core_tenant($1) and so.company_uuid = public.core_company($1) and so.id = $2
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                where so.tenant_id = $1 and so.company_uuid = $2
+                  and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                  and so.id = $3
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: token);
             if (!await r.ReadAsync(token))
                 throw ProblemException.NotFound("Ordem de serviço");
 
@@ -416,32 +411,32 @@ public static class FiscalDocumentsEndpoints
         var requestJson = JsonSerializer.Serialize(req, AppJsonContext.Default.EmitFiscalRequest);
 
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var insertCmd = tx.CreateCommand("""
+        await tx.Sql("""
             insert into fiscal_document (
                 company_uuid, id, kind, environment, source_type, source_id, source_code, status,
                 series, number, verification_code, customer_name, amount, request, messages,
                 issued_at, authorized_at, xml_path, pdf_path, created_at, created_by, updated_at, updated_by)
             values (public.core_company($1), $2, 'nfse', $3, 'service_order', $4, $5, $6, 'RPS', $7, $8, $9, $10, $11::jsonb, $12::jsonb,
                     $13, $14, $15, $16, $13, $17, $13, $17)
-            """);
-        insertCmd.Parameters.AddWithValue(caller.CompanyId);
-        insertCmd.Parameters.AddWithValue(docId);
-        insertCmd.Parameters.AddWithValue(env);
-        insertCmd.Parameters.AddWithValue(id);
-        insertCmd.Parameters.AddWithValue(data.Code);
-        insertCmd.Parameters.AddWithValue(docStatus);
-        insertCmd.Parameters.AddWithValue(emission.Number ?? rpsNumber.ToString(CultureInfo.InvariantCulture));
-        insertCmd.Parameters.AddWithValue((object?)emission.VerificationCode ?? DBNull.Value);
-        insertCmd.Parameters.AddWithValue(data.CustomerName);
-        insertCmd.Parameters.AddWithValue(amount);
-        insertCmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, requestJson);
-        insertCmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, messagesJson);
-        insertCmd.Parameters.AddWithValue(tx.Now);
-        insertCmd.Parameters.AddWithValue(emission.Authorized ? (object)tx.Now : DBNull.Value);
-        insertCmd.Parameters.AddWithValue((object?)xmlPath ?? DBNull.Value);
-        insertCmd.Parameters.AddWithValue(pdfPath);
-        insertCmd.Parameters.AddWithValue(caller.UserId);
-        await insertCmd.ExecuteNonQueryAsync(ct);
+            """).ExecuteAsync([
+            caller.CompanyId,
+            docId,
+            env,
+            id,
+            data.Code,
+            docStatus,
+            emission.Number ?? rpsNumber.ToString(CultureInfo.InvariantCulture),
+            emission.VerificationCode,
+            data.CustomerName,
+            amount,
+            PgSql.Typed(NpgsqlDbType.Jsonb, requestJson),
+            PgSql.Typed(NpgsqlDbType.Jsonb, messagesJson),
+            tx.Now,
+            emission.Authorized ? (object)tx.Now : DBNull.Value,
+            xmlPath,
+            pdfPath,
+            caller.UserId
+        ], ct);
         await tx.CommitAsync(ct);
 
         var created = await LoadDocumentAsync(db, caller.CompanyId, docId, ct);
@@ -461,15 +456,15 @@ public static class FiscalDocumentsEndpoints
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "fiscal.cancel", ct);
         var doc = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select fd.kind, fd.environment, fd.status, fd.access_key, fd.verification_code, c.state
                 from fiscal_document fd
                 join company c on c.company_uuid = fd.company_uuid
-                where fd.tenant_id = public.core_tenant($1) and fd.company_uuid = public.core_company($1) and fd.id = $2
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                where fd.tenant_id = $1 and fd.company_uuid = $2
+                  and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                  and fd.id = $3
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: token);
             if (!await r.ReadAsync(token))
                 throw ProblemException.NotFound("Documento fiscal");
             return (
@@ -513,7 +508,7 @@ public static class FiscalDocumentsEndpoints
 
         var msgsJson = JsonSerializer.Serialize(msgs, AppJsonContext.Default.FiscalMessageItemArray);
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var cmd = tx.CreateCommand("""
+        await tx.Sql("""
             update fiscal_document
             set status = $1,
                 cancel_reason = $2,
@@ -522,17 +517,18 @@ public static class FiscalDocumentsEndpoints
                 messages = $5::jsonb,
                 updated_at = $3,
                 updated_by = $6
-            where tenant_id = public.core_tenant($7) and company_uuid = public.core_company($7) and id = $8
-            """);
-        cmd.Parameters.AddWithValue(approved ? "cancelled" : "authorized");
-        cmd.Parameters.AddWithValue(req.Reason.Trim());
-        cmd.Parameters.AddWithValue(tx.Now);
-        cmd.Parameters.AddWithValue(approved ? (object)tx.Now : DBNull.Value);
-        cmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, msgsJson);
-        cmd.Parameters.AddWithValue(caller.UserId);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue(id);
-        await cmd.ExecuteNonQueryAsync(ct);
+            where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $7 and deleted_at is null)
+              and id = $8
+            """).ExecuteAsync([
+            approved ? "cancelled" : "authorized",
+            req.Reason.Trim(),
+            tx.Now,
+            approved ? (object)tx.Now : DBNull.Value,
+            PgSql.Typed(NpgsqlDbType.Jsonb, msgsJson),
+            caller.UserId,
+            caller.CompanyId,
+            id
+        ], ct);
         await tx.CommitAsync(ct);
 
         var updated = await LoadDocumentAsync(db, caller.CompanyId, id, ct);
@@ -554,16 +550,16 @@ public static class FiscalDocumentsEndpoints
 
         var info = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select fd.kind, fd.environment, fd.status, fd.access_key, c.state,
                        coalesce((select max(sequence) from fiscal_event where company_uuid = fd.company_uuid and document_id = fd.id and kind = 'correction'), 0)
                 from fiscal_document fd
                 join company c on c.company_uuid = fd.company_uuid
-                where fd.tenant_id = public.core_tenant($1) and fd.company_uuid = public.core_company($1) and fd.id = $2
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                where fd.tenant_id = $1 and fd.company_uuid = $2
+                  and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                  and fd.id = $3
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: token);
             if (!await r.ReadAsync(token))
                 throw ProblemException.NotFound("Documento fiscal");
             return (
@@ -600,24 +596,24 @@ public static class FiscalDocumentsEndpoints
         var msgsJson = JsonSerializer.Serialize(msgs, AppJsonContext.Default.FiscalMessageItemArray);
 
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var cmd = tx.CreateCommand("""
+        await tx.Sql("""
             insert into fiscal_event (
                 company_uuid, id, kind, environment, document_id, sequence, model, text, status, protocol,
                 messages, created_at, created_by, updated_at, updated_by)
             values (public.core_company($1), $2, 'correction', $3, $4, $5, 55, $6, $7, $8, $9::jsonb, $10, $11, $10, $11)
-            """);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue(eventId);
-        cmd.Parameters.AddWithValue(info.Environment);
-        cmd.Parameters.AddWithValue(id);
-        cmd.Parameters.AddWithValue(nextSeq);
-        cmd.Parameters.AddWithValue(req.Correction.Trim());
-        cmd.Parameters.AddWithValue(status);
-        cmd.Parameters.AddWithValue((object?)workerResp.Protocol ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, msgsJson);
-        cmd.Parameters.AddWithValue(tx.Now);
-        cmd.Parameters.AddWithValue(caller.UserId);
-        await cmd.ExecuteNonQueryAsync(ct);
+            """).ExecuteAsync([
+            caller.CompanyId,
+            eventId,
+            info.Environment,
+            id,
+            nextSeq,
+            req.Correction.Trim(),
+            status,
+            workerResp.Protocol,
+            PgSql.Typed(NpgsqlDbType.Jsonb, msgsJson),
+            tx.Now,
+            caller.UserId
+        ], ct);
         await tx.CommitAsync(ct);
 
         var ev = new FiscalEventResponse(
@@ -645,17 +641,15 @@ public static class FiscalDocumentsEndpoints
         var cert = await LoadCertificateVaultAsync(storage, sealer, caller.CompanyId, ct);
         var (state, env) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select c.state,
                        case when $2 = 65 then coalesce(fs.nfce_environment, 'homologacao')
                             else coalesce(fs.nfe_environment, 'homologacao') end
                 from company c
                 left join fiscal_settings fs on fs.company_uuid = c.company_uuid
                 where c.id = $1
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue((int)req.Model);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.CompanyId, (int)req.Model], cancellationToken: token);
             if (!await r.ReadAsync(token))
                 throw ProblemException.NotFound("Empresa");
             return (r.IsDBNull(0) ? "SP" : r.GetString(0), r.GetString(1));
@@ -683,27 +677,27 @@ public static class FiscalDocumentsEndpoints
         var msgsJson = JsonSerializer.Serialize(msgs, AppJsonContext.Default.FiscalMessageItemArray);
 
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var cmd = tx.CreateCommand("""
+        await tx.Sql("""
             insert into fiscal_event (
                 company_uuid, id, kind, environment, model, series, number_start, number_end, year,
                 text, status, protocol, messages, created_at, created_by, updated_at, updated_by)
             values (public.core_company($1), $2, 'inutilization', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $13, $14)
-            """);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue(eventId);
-        cmd.Parameters.AddWithValue(env);
-        cmd.Parameters.AddWithValue(req.Model);
-        cmd.Parameters.AddWithValue(req.Series);
-        cmd.Parameters.AddWithValue(req.NumberStart);
-        cmd.Parameters.AddWithValue(req.NumberEnd);
-        cmd.Parameters.AddWithValue(yearTwo);
-        cmd.Parameters.AddWithValue(req.Reason.Trim());
-        cmd.Parameters.AddWithValue(status);
-        cmd.Parameters.AddWithValue((object?)workerResp.Protocol ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, msgsJson);
-        cmd.Parameters.AddWithValue(tx.Now);
-        cmd.Parameters.AddWithValue(caller.UserId);
-        await cmd.ExecuteNonQueryAsync(ct);
+            """).ExecuteAsync([
+            caller.CompanyId,
+            eventId,
+            env,
+            req.Model,
+            req.Series,
+            req.NumberStart,
+            req.NumberEnd,
+            yearTwo,
+            req.Reason.Trim(),
+            status,
+            workerResp.Protocol,
+            PgSql.Typed(NpgsqlDbType.Jsonb, msgsJson),
+            tx.Now,
+            caller.UserId
+        ], ct);
         await tx.CommitAsync(ct);
 
         var ev = new FiscalEventResponse(
@@ -723,7 +717,7 @@ public static class FiscalDocumentsEndpoints
 
         var (items, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            var where = new List<string> { "tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)" };
+            var where = new List<string> { "(tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)" };
             var args = new List<object> { caller.CompanyId };
             if (!string.IsNullOrEmpty(kind))
             {
@@ -737,27 +731,25 @@ public static class FiscalDocumentsEndpoints
             }
 
             var whereSql = string.Join(" and ", where);
-            await using var countCmd = new NpgsqlCommand($"select count(*) from fiscal_event where {whereSql}", conn);
-            foreach (var a in args) countCmd.Parameters.AddWithValue(a);
-            var totalCount = (long)(await countCmd.ExecuteScalarAsync(token) ?? 0L);
+            var countCmd = conn.Sql($"select count(*) from fiscal_event where {whereSql}");
+            var totalCount = (long)(await countCmd.ExecuteScalarAsync([.. args], token) ?? 0L);
 
             args.Add(page.Size);
             var limitParam = args.Count;
             args.Add(page.Offset);
             var offsetParam = args.Count;
 
-            await using var cmd = new NpgsqlCommand($"""
+            var cmd = conn.Sql($"""
                 select id, kind, environment, document_id, sequence, model, series, number_start, number_end,
                        year, text, status, protocol, messages::text, created_at
                 from fiscal_event
                 where {whereSql}
                 order by created_at desc, id desc
                 limit ${limitParam} offset ${offsetParam}
-                """, conn);
-            foreach (var a in args) cmd.Parameters.AddWithValue(a);
+                """);
 
             var list = new List<FiscalEventResponse>();
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            await using var r = await cmd.ExecuteReaderAsync([.. args], cancellationToken: token);
             while (await r.ReadAsync(token))
             {
                 var msgs = ParseMessages(r.GetString(13));
@@ -804,7 +796,7 @@ public static class FiscalDocumentsEndpoints
         await using var tx = await db.BeginWriteAsync(caller, ct);
 
         // Lock fiscal_settings and fetch company + settings
-        await using var fsCmd = tx.CreateCommand("""
+        var fsCmd = tx.Sql("""
             select c.legal_name, c.tax_regime, c.state_registration, c.street, c.number, c.district,
                    c.city, c.city_ibge_code, c.state, c.zip_code,
                    coalesce(fs.nfe_environment, 'homologacao'), coalesce(fs.nfe_series, 1),
@@ -820,7 +812,6 @@ public static class FiscalDocumentsEndpoints
             where c.id = $1
             for update of c
             """);
-        fsCmd.Parameters.AddWithValue(caller.CompanyId);
 
         string legalName, taxRegime, nfeEnv, opNature, cfopInt, cfopInter, nfceEnv;
         string? ie, street, num, district, city, cityIbge, state, zip, addInfo, cscSealed;
@@ -828,7 +819,7 @@ public static class FiscalDocumentsEndpoints
         int nfeNextHom, nfeNextProd, nfceNextHom, nfceNextProd;
         int? cscId;
 
-        await using (var r = await fsCmd.ExecuteReaderAsync(ct))
+        await using (var r = await fsCmd.ExecuteReaderAsync([caller.CompanyId], cancellationToken: ct))
         {
             if (!await r.ReadAsync(ct))
                 throw ProblemException.NotFound("Empresa");
@@ -873,17 +864,16 @@ public static class FiscalDocumentsEndpoints
             : (production ? nfeNextProd : nfeNextHom);
 
         // Fetch sales order
-        await using var saleCmd = tx.CreateCommand("""
+        var saleCmd = tx.Sql("""
             select code, status, customer_name, customer_document, total, notes
             from active_sales_order
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
+            where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+              and id = $2
             """);
-        saleCmd.Parameters.AddWithValue(caller.CompanyId);
-        saleCmd.Parameters.AddWithValue(saleId);
         string saleCode, saleStatus;
         string? custName, custDoc, saleNotes;
         decimal saleTotal;
-        await using (var sr = await saleCmd.ExecuteReaderAsync(ct))
+        await using (var sr = await saleCmd.ExecuteReaderAsync([caller.CompanyId, saleId], cancellationToken: ct))
         {
             if (!await sr.ReadAsync(ct))
                 throw ProblemException.NotFound("Pedido de venda");
@@ -900,31 +890,27 @@ public static class FiscalDocumentsEndpoints
 
         if (!production)
         {
-            await using var archived = tx.CreateCommand("""
+            var archived = tx.Sql("""
                 select 1 from nfce_contingency where tenant_id = $1 and company_uuid = $2
                   and sale_id = $3 and deleted_at is null
                 """);
-            archived.Parameters.AddWithValue(caller.TenantId);
-            archived.Parameters.AddWithValue(caller.CompanyUuid);
-            archived.Parameters.AddWithValue(saleId);
-            if (await archived.ExecuteScalarAsync(ct) is not null)
+            if (await archived.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, saleId], ct) is not null)
                 throw ProblemException.Conflict("source_already_linked", "Venda vinculada a uma NFC-e em contingência.");
         }
 
         // Fetch items
-        await using var itemsCmd = tx.CreateCommand("""
+        var itemsCmd = tx.Sql("""
             select p.sku, soi.description, p.ncm, p.cfop_default, coalesce(soi.unit_code, u.code, 'UN'),
                    soi.quantity, soi.unit_price, soi.discount_amount, coalesce(p.origin, 0), p.cst_csosn
             from active_sales_order_item soi
             join active_product p on p.company_uuid = soi.company_uuid and p.id = soi.product_id
             left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
-            where soi.tenant_id = public.core_tenant($1) and soi.company_uuid = public.core_company($1) and soi.sales_order_id = $2
+            where (soi.tenant_id, soi.company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+              and soi.sales_order_id = $2
             order by soi.line
             """);
-        itemsCmd.Parameters.AddWithValue(caller.CompanyId);
-        itemsCmd.Parameters.AddWithValue(saleId);
         var items = new List<NfeItemBuildData>();
-        await using (var ir = await itemsCmd.ExecuteReaderAsync(ct))
+        await using (var ir = await itemsCmd.ExecuteReaderAsync([caller.CompanyId, saleId], cancellationToken: ct))
         {
             while (await ir.ReadAsync(ct))
             {
@@ -953,16 +939,11 @@ public static class FiscalDocumentsEndpoints
             (_, true) => "nfe_next_number_producao",
             _ => "nfe_next_number_homologacao"
         };
-        await using var bumpCmd = tx.CreateCommand($"""
+        await tx.Sql($"""
             insert into fiscal_settings (company_uuid, {seqColumn}, created_at, created_by, updated_at, updated_by)
             values (public.core_company($1), $2, $3, $4, $3, $4)
             on conflict (company_uuid) do update set {seqColumn} = excluded.{seqColumn}, updated_at = $3, updated_by = $4
-            """);
-        bumpCmd.Parameters.AddWithValue(caller.CompanyId);
-        bumpCmd.Parameters.AddWithValue(nextNumber + 1);
-        bumpCmd.Parameters.AddWithValue(tx.Now);
-        bumpCmd.Parameters.AddWithValue(caller.UserId);
-        await bumpCmd.ExecuteNonQueryAsync(ct);
+            """).ExecuteAsync([caller.CompanyId, nextNumber + 1, tx.Now, caller.UserId], ct);
         await tx.CommitAsync(ct);
 
         string? cscToken = null;
@@ -1018,22 +999,21 @@ public static class FiscalDocumentsEndpoints
     private static async Task<FiscalDocumentResponse> LoadDocumentAsync(DbSession db, string tenantId, Guid id, CancellationToken ct) =>
         await db.ReadAsync(tenantId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, kind, environment, source_type, source_id, source_code, status, series, number,
                        access_key, verification_code, link_url, customer_name, amount, messages::text,
                        xml_path, pdf_path, issued_at, authorized_at, cancel_reason, cancelled_at, created_at
                 from fiscal_document
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
-                """, conn);
-            cmd.Parameters.AddWithValue(tenantId);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and id = $2
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([tenantId, id], cancellationToken: token);
             if (!await r.ReadAsync(token))
                 throw ProblemException.NotFound("Documento fiscal");
             return ReadDocument(r);
         }, ct);
 
-    private static FiscalDocumentResponse ReadDocument(NpgsqlDataReader r) => new(
+    private static FiscalDocumentResponse ReadDocument(DbDataReader r) => new(
         Id: r.GetGuid(0).ToString(),
         Kind: r.GetString(1),
         Environment: r.GetString(2),

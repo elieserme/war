@@ -1,0 +1,54 @@
+{"term":"P1","order":"id","trial":0,"variant":"original","nodes":[["Limit",null,1,null],["Sort",null,1,null],["Bitmap Heap Scan",null,1,0],["BitmapOr",null,0,null],["Bitmap Index Scan","ix_product_search_name",100001,null],["Bitmap Index Scan","ix_product_search_sku",100001,null],["Bitmap Index Scan","ix_product_search_barcode",100001,null]],"ms":2216.922}
+{"term":"P1","order":"id","trial":0,"variant":"inline","nodes":[["Limit",null,1,null],["Index Scan","pk_product",1,100000]],"ms":158.871}
+{"term":"P1","order":"id","trial":0,"variant":"joined","nodes":[["Limit",null,1,null],["Index Scan","pk_product",1,100000]],"ms":132.527}
+{"term":"P1","order":"id","trial":1,"variant":"inline","nodes":[["Limit",null,1,null],["Index Scan","pk_product",1,100000]],"ms":151.081}
+{"term":"P1","order":"id","trial":1,"variant":"joined","nodes":[["Limit",null,1,null],["Index Scan","pk_product",1,100000]],"ms":133.917}
+{"term":"P1","order":"id","trial":1,"variant":"original","nodes":[["Limit",null,1,null],["Sort",null,1,null],["Bitmap Heap Scan",null,1,0],["BitmapOr",null,0,null],["Bitmap Index Scan","ix_product_search_name",100001,null],["Bitmap Index Scan","ix_product_search_sku",100001,null],["Bitmap Index Scan","ix_product_search_barcode",100001,null]],"ms":2204.634}
+{"term":"P1","order":"id","trial":2,"variant":"joined","nodes":[["Limit",null,1,null],["Index Scan","pk_product",1,100000]],"ms":142.443}
+{"term":"P1","order":"id","trial":2,"variant":"original","nodes":[["Limit",null,1,null],["Sort",null,1,null],["Bitmap Heap Scan",null,1,0],["BitmapOr",null,0,null],["Bitmap Index Scan","ix_product_search_name",100001,null],["Bitmap Index Scan","ix_product_search_sku",100001,null],["Bitmap Index Scan","ix_product_search_barcode",100001,null]],"ms":2290.381}
+{"term":"P1","order":"id","trial":2,"variant":"inline","nodes":[["Limit",null,1,null],["Index Scan","pk_product",1,100000]],"ms":159.036}
+{"term":"P1","order":"sku","trial":0,"variant":"original","nodes":[["Limit",null,1,null],["Sort",null,1,null],["Bitmap Heap Scan",null,1,0],["BitmapOr",null,0,null],["Bitmap Index Scan","ix_product_search_name",100001,null],["Bitmap Index Scan","ix_product_search_sku",100001,null],["Bitmap Index Scan","ix_product_search_barcode",100001,null]],"ms":2441.326}
+{"term":"P1","order":"sku","trial":0,"variant":"inline","nodes":[["Limit",null,1,null],["Index Scan","uq_product_sku",1,99999]],"ms":183.33}
+{"term":"P1","order":"sku","trial":0,"variant":"joined","nodes":[["Limit",null,1,null],["Index Scan","uq_product_sku",1,99999]],"ms":138.086}
+{"term":"P1","order":"sku","trial":1,"variant":"inline","nodes":[["Limit",null,1,null],["Index Scan","uq_product_sku",1,99999]],"ms":156.098}
+{"term":"P1","order":"sku","trial":1,"variant":"joined","nodes":[["Limit",null,1,null],["Index Scan","uq_product_sku",1,99999]],"ms":127.486}
+{"term":"P1","order":"sku","trial":1,"variant":"original","nodes":[["Limit",null,1,null],["Sort",null,1,null],["Bitmap Heap Scan",null,1,0],["BitmapOr",null,0,null],["Bitmap Index Scan","ix_product_search_name",100001,null],["Bitmap Index Scan","ix_product_search_sku",100001,null],["Bitmap Index Scan","ix_product_search_barcode",100001,null]],"ms":2183.596}
+{"term":"P1","order":"sku","trial":2,"variant":"joined","nodes":[["Limit",null,1,null],["Index Scan","uq_product_sku",1,99999]],"ms":132.246}
+{"term":"P1","order":"sku","trial":2,"variant":"original","nodes":[["Limit",null,1,null],["Sort",null,1,null],["Bitmap Heap Scan",null,1,0],["BitmapOr",null,0,null],["Bitmap Index Scan","ix_product_search_name",100001,null],["Bitmap Index Scan","ix_product_search_sku",100001,null],["Bitmap Index Scan","ix_product_search_barcode",100001,null]],"ms":2219.692}
+{"term":"P1","order":"sku","trial":2,"variant":"inline","nodes":[["Limit",null,1,null],["Index Scan","uq_product_sku",1,99999]],"ms":154.718}
+{"term":"pr","order":"id","trial":0,"variant":"original","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1]],"ms":0.194}
+{"term":"pr","order":"id","trial":0,"variant":"inline","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1]],"ms":0.069}
+{"term":"pr","order":"id","trial":0,"variant":"joined","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1]],"ms":0.075}
+{"term":"pr","order":"id","trial":1,"variant":"inline","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1]],"ms":0.066}
+{"term":"pr","order":"id","trial":1,"variant":"joined","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1]],"ms":0.078}
+{"term":"pr","order":"id","trial":1,"variant":"original","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1]],"ms":0.195}
+{"term":"pr","order":"id","trial":2,"variant":"joined","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1]],"ms":0.079}
+{"term":"pr","order":"id","trial":2,"variant":"original","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1]],"ms":0.196}
+{"term":"pr","order":"id","trial":2,"variant":"inline","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1]],"ms":0.076}
+{"term":"pr","order":"sku","trial":0,"variant":"original","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,0]],"ms":0.202}
+{"term":"pr","order":"sku","trial":0,"variant":"inline","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,0]],"ms":0.073}
+{"term":"pr","order":"sku","trial":0,"variant":"joined","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,0]],"ms":0.077}
+{"term":"pr","order":"sku","trial":1,"variant":"inline","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,0]],"ms":0.073}
+{"term":"pr","order":"sku","trial":1,"variant":"joined","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,0]],"ms":0.074}
+{"term":"pr","order":"sku","trial":1,"variant":"original","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,0]],"ms":0.21}
+{"term":"pr","order":"sku","trial":2,"variant":"joined","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,0]],"ms":0.077}
+{"term":"pr","order":"sku","trial":2,"variant":"original","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,0]],"ms":0.221}
+{"term":"pr","order":"sku","trial":2,"variant":"inline","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,0]],"ms":0.082}
+{"term":"77","order":"id","trial":0,"variant":"original","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1058]],"ms":20.547}
+{"term":"77","order":"id","trial":0,"variant":"inline","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1058]],"ms":1.555}
+{"term":"77","order":"id","trial":0,"variant":"joined","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1058]],"ms":1.336}
+{"term":"77","order":"id","trial":1,"variant":"inline","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1058]],"ms":1.569}
+{"term":"77","order":"id","trial":1,"variant":"joined","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1058]],"ms":1.85}
+{"term":"77","order":"id","trial":1,"variant":"original","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1058]],"ms":20.545}
+{"term":"77","order":"id","trial":2,"variant":"joined","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1058]],"ms":1.347}
+{"term":"77","order":"id","trial":2,"variant":"original","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1058]],"ms":20.784}
+{"term":"77","order":"id","trial":2,"variant":"inline","nodes":[["Limit",null,20,null],["Index Scan","pk_product",20,1058]],"ms":1.571}
+{"term":"77","order":"sku","trial":0,"variant":"original","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,1057]],"ms":20.941}
+{"term":"77","order":"sku","trial":0,"variant":"inline","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,1057]],"ms":1.583}
+{"term":"77","order":"sku","trial":0,"variant":"joined","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,1057]],"ms":1.359}
+{"term":"77","order":"sku","trial":1,"variant":"inline","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,1057]],"ms":1.587}
+{"term":"77","order":"sku","trial":1,"variant":"joined","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,1057]],"ms":1.368}
+{"term":"77","order":"sku","trial":1,"variant":"original","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,1057]],"ms":20.52}
+{"term":"77","order":"sku","trial":2,"variant":"joined","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,1057]],"ms":1.367}
+{"term":"77","order":"sku","trial":2,"variant":"original","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,1057]],"ms":20.858}
+{"term":"77","order":"sku","trial":2,"variant":"inline","nodes":[["Limit",null,20,null],["Index Scan","uq_product_sku",20,1057]],"ms":1.588}

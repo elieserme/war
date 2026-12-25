@@ -42,18 +42,16 @@ public static partial class FinanceEndpoints
 
             var txs = new List<FinancialTransactionResponse>();
             decimal credits = 0m, debits = 0m;
-            await using (var tCmd = new NpgsqlCommand($"""
-                select {TransactionSelectCols}
-                from financial_transaction
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and account_id = $2 and transaction_date >= $3 and transaction_date <= $4
-                order by transaction_date, created_at, id
-                """, conn))
             {
-                tCmd.Parameters.AddWithValue(caller.CompanyId);
-                tCmd.Parameters.AddWithValue(id);
-                tCmd.Parameters.AddWithValue(from);
-                tCmd.Parameters.AddWithValue(to);
-                await using var r = await tCmd.ExecuteReaderAsync(token);
+                var tCmd = conn.Sql($"""
+                    select {TransactionSelectCols}
+                    from financial_transaction
+                    where tenant_id = $1 and company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and account_id = $3 and transaction_date >= $4 and transaction_date <= $5
+                    order by transaction_date, created_at, id
+                    """);
+                await using var r = await tCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id, from, to], cancellationToken: token);
                 while (await r.ReadAsync(token))
                 {
                     var item = ReadTransaction(r);
@@ -81,9 +79,8 @@ public static partial class FinanceEndpoints
         var records = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             var cols = "id, " + string.Join(", ", RegistersEndpoints.FinancialCategorySpec.Fields.Select(f => f.SqlColumn));
-            await using var cmd = new NpgsqlCommand($"select {cols} from active_financial_category where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) order by code, name, id", conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            return await GenericCrudEngine.ReadRecordsAsync(cmd, RegistersEndpoints.FinancialCategorySpec, token);
+            var cmd = conn.Sql($"select {cols} from active_financial_category where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) order by code, name, id");
+            return await GenericCrudEngine.ReadRecordsAsync(cmd, [caller.CompanyId], RegistersEndpoints.FinancialCategorySpec, token);
         }, ct);
 
         var known = records.Select(r => r.Id!.Value).ToHashSet();

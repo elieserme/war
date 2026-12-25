@@ -18,16 +18,16 @@ public sealed class ScopeTests(ApiFixture fixture)
         {
             Assert.Equal("11222333000181", tx.TenantId);
             Assert.Equal(actor, tx.ActorId);
-            await using var cmd = tx.CreateCommand("select 1");
-            Assert.Equal(1, await cmd.ExecuteScalarAsync());
+            var cmd = tx.Sql("select 1");
+            Assert.Equal(1, await cmd.ExecuteScalarAsync([], CancellationToken.None));
         }
 
         await using (var next = await db.BeginWriteAsync(string.Empty, Guid.Empty))
         {
             Assert.Equal(string.Empty, next.TenantId);
             Assert.Equal(Guid.Empty, next.ActorId);
-            await using var cmd = next.CreateCommand("select 2");
-            Assert.Equal(2, await cmd.ExecuteScalarAsync());
+            var cmd = next.Sql("select 2");
+            Assert.Equal(2, await cmd.ExecuteScalarAsync([], CancellationToken.None));
         }
     }
 }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Dapper;
+using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Security;
 using Npgsql;
 
@@ -11,7 +12,6 @@ public static partial class ContractsEndpoints
     internal sealed record CompanyKey(Guid TenantId, Guid CompanyUuid, CancellationToken CancellationToken);
     internal sealed record StoreKey(Guid TenantId, Guid CompanyUuid, Guid Id, CancellationToken CancellationToken);
     internal sealed record PartnerKey(Guid TenantId, Guid CompanyUuid, Guid Id, bool Supplier, CancellationToken CancellationToken);
-    internal sealed record TemplateKey(Guid TenantId, Guid CompanyUuid, string Kind, CancellationToken CancellationToken);
     internal sealed record PrintTemplate(string Name, string Body);
 
     internal sealed record PrintCompany(string Id, string LegalName, string TradeName, string? Street, string? Number,
@@ -94,7 +94,6 @@ public static partial class ContractsEndpoints
             where p.tenant_id = @TenantId and p.company_uuid = @CompanyUuid and p.id = @Id
             """, new PartnerKey(caller.TenantId, caller.CompanyUuid, id.Value, supplier, ct));
 
-    [DapperAot]
     internal static async Task<JsonObject> BuildPrintContractAsync(NpgsqlConnection conn, ITenantContext caller,
         string kind, PrintCompany? company, PrintStore? store, PrintPartner? partner,
         Dictionary<string, string> extraValues, CancellationToken ct)
@@ -128,11 +127,14 @@ public static partial class ContractsEndpoints
         foreach (var (key, value) in extraValues)
             values[key] = value;
 
-        var template = await conn.QuerySingleOrDefaultAsync<PrintTemplate>("""
+        var template = await DbSession.ReadScopedAsync(conn, caller, """
             select name, body from active_contract_template
-            where tenant_id = @TenantId and company_uuid = @CompanyUuid and kind = @Kind
+            where tenant_id = $1 and company_uuid = $2 and kind = $3
             limit 1
-            """, new TemplateKey(caller.TenantId, caller.CompanyUuid, kind, ct));
+            """, [caller.TenantId, caller.CompanyUuid, kind],
+            static async (reader, token) => await reader.ReadAsync(token)
+                ? new PrintTemplate(reader.GetString(0), reader.GetString(1))
+                : null, ct);
         var body = template?.Body ?? (kind == KindSale ? DefaultSaleContractBody : DefaultServiceOrderContractBody);
         return new JsonObject
         {

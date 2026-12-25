@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -114,16 +115,14 @@ public static partial class AuthEndpoints
 
         await db.GlobalAsync(async (conn, token) =>
         {
-            await using (var c1 = new NpgsqlCommand("select exists (select 1 from public.company where id = $1)", conn))
             {
-                c1.Parameters.AddWithValue(cnpj);
-                if ((bool)(await c1.ExecuteScalarAsync(token))!)
+                var c1 = conn.Sql("select exists (select 1 from public.company where id = $1)");
+                if ((bool)(await c1.ExecuteScalarAsync([cnpj], token))!)
                     throw ProblemException.Conflict("company_already_registered", "Empresa já cadastrada.");
             }
-            await using (var c2 = new NpgsqlCommand("select exists (select 1 from public.custom_user where email = $1)", conn))
             {
-                c2.Parameters.AddWithValue(email);
-                if ((bool)(await c2.ExecuteScalarAsync(token))!)
+                var c2 = conn.Sql("select exists (select 1 from public.custom_user where email = $1)");
+                if ((bool)(await c2.ExecuteScalarAsync([email], token))!)
                     throw ProblemException.Conflict("email_already_registered", "E-mail já cadastrado.");
             }
             return true;
@@ -135,24 +134,22 @@ public static partial class AuthEndpoints
         {
             await InsertCompanyAsync(tx, req.Company, cnpj, taxRegime, null, null, settings.SyncGeneration, ct);
 
-            await using (var cmd = tx.CreateCommand("""
+            await tx.Sql("""
                 insert into public.custom_user (id, created_at, updated_at, name, email, password_hash, phone, terms_accepted_at)
                 values ($1, $2, $2, $3, $4, $5, $6, $2)
-                """))
-            {
-                cmd.Parameters.AddWithValue(userId);
-                cmd.Parameters.AddWithValue(tx.Now);
-                cmd.Parameters.AddWithValue(req.User.Name.Trim());
-                cmd.Parameters.AddWithValue(email);
-                cmd.Parameters.AddWithValue(passwordHash);
-                cmd.Parameters.AddWithValue((object?)req.User.Phone ?? DBNull.Value);
-                await cmd.ExecuteNonQueryAsync(ct);
-            }
+                """).ExecuteAsync([
+                userId,
+                tx.Now,
+                req.User.Name.Trim(),
+                email,
+                passwordHash,
+                req.User.Phone
+            ], ct);
 
             await SeedOwnerAsync(tx, cnpj, userId, ct);
 
             // Create initial trial subscription from default plan (if present)
-            await using (var subCmd = tx.CreateCommand("""
+            await tx.Sql("""
                 insert into public.subscription (company_id, plan_id, status, trial_ends_at, created_at, updated_at,
                                                  partner_id, partner_since)
                 select $1, p.id, 'trialing', $2, $3, $3, ref.id, case when ref.id is not null then $3::timestamptz end
@@ -161,33 +158,32 @@ public static partial class AuthEndpoints
                 where p.is_default = true
                 limit 1
                 on conflict (company_id) do nothing
-                """))
-            {
-                subCmd.Parameters.AddWithValue(cnpj);
-                subCmd.Parameters.AddWithValue(tx.Now.AddDays(settings.BillingTrialDays));
-                subCmd.Parameters.AddWithValue(tx.Now);
-                subCmd.Parameters.AddWithValue(req.ReferralCode?.Trim().ToUpperInvariant() ?? string.Empty);
-                await subCmd.ExecuteNonQueryAsync(ct);
-            }
+                """).ExecuteAsync([
+                cnpj,
+                tx.Now.AddDays(settings.BillingTrialDays),
+                tx.Now,
+                req.ReferralCode?.Trim().ToUpperInvariant() ?? string.Empty
+            ], ct);
 
             // Enqueue welcome e-mail
-            await using (var mailCmd = tx.CreateCommand("""
-                insert into public.email_outbox (id, company_id, to_email, template, payload, status, attempts, send_after, created_at)
-                values ($1, $2, $3, 'welcome', $4, 'pending', 0, $5, $5)
-                """))
             {
+                var mailCmd = tx.Sql("""
+                    insert into public.email_outbox (id, company_id, to_email, template, payload, status, attempts, send_after, created_at)
+                    values ($1, $2, $3, 'welcome', $4, 'pending', 0, $5, $5)
+                    """);
                 var payload = new JsonObject
                 {
                     ["name"] = req.User.Name.Trim(),
                     ["company"] = req.Company.TradeName.Trim(),
                     ["link"] = settings.WebUrl.TrimEnd('/') + "/",
                 };
-                mailCmd.Parameters.AddWithValue(Guid.CreateVersion7());
-                mailCmd.Parameters.AddWithValue(cnpj);
-                mailCmd.Parameters.AddWithValue(email);
-                mailCmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = payload.ToJsonString() });
-                mailCmd.Parameters.AddWithValue(tx.Now);
-                await mailCmd.ExecuteNonQueryAsync(ct);
+                await mailCmd.ExecuteAsync([
+                    Guid.CreateVersion7(),
+                    cnpj,
+                    email,
+                    PgSql.Typed(NpgsqlDbType.Jsonb, payload.ToJsonString()),
+                    tx.Now
+                ], ct);
             }
 
             await tx.CommitAsync(ct);
@@ -238,11 +234,7 @@ public static partial class AuthEndpoints
             DateTimeOffset? lockedUntil = nextFailed >= MaxFailedLogins ? now.AddMinutes(15) : null;
             if (lockedUntil.HasValue) nextFailed = 0;
             await using var failTx = await db.BeginWriteAsync(string.Empty, user.Id, ct);
-            await using var failCmd = failTx.CreateCommand("update public.custom_user set failed_login_count = $1, locked_until = $2 where id = $3");
-            failCmd.Parameters.AddWithValue(nextFailed);
-            failCmd.Parameters.AddWithValue(lockedUntil.HasValue ? (object)lockedUntil.Value : DBNull.Value);
-            failCmd.Parameters.AddWithValue(user.Id);
-            await failCmd.ExecuteNonQueryAsync(ct);
+            await failTx.Sql("update public.custom_user set failed_login_count = $1, locked_until = $2 where id = $3").ExecuteAsync([nextFailed, lockedUntil.HasValue ? (object)lockedUntil.Value : DBNull.Value, user.Id], ct);
             await failTx.CommitAsync(ct);
             throw ProblemException.Unauthorized("invalid_credentials", "E-mail ou senha inválidos.");
         }
@@ -263,28 +255,21 @@ public static partial class AuthEndpoints
         string targetTenant;
         await using (var tx = await db.BeginWriteAsync(string.Empty, user.Id, ct))
         {
-            await using (var loginCmd = tx.CreateCommand("""
+            await tx.Sql("""
                 update public.custom_user
                 set password_hash = $1, failed_login_count = 0, locked_until = null, last_login_at = $2
                 where id = $3
-                """))
-            {
-                loginCmd.Parameters.AddWithValue(newHash);
-                loginCmd.Parameters.AddWithValue(now);
-                loginCmd.Parameters.AddWithValue(user.Id);
-                await loginCmd.ExecuteNonQueryAsync(ct);
-            }
+                """).ExecuteAsync([newHash, now, user.Id], ct);
 
             var companies = await GetActiveCompaniesAsync(tx.Connection, tx.Transaction, user.Id, ct);
             if (companies.Length == 0)
             {
-                await using var blocked = tx.CreateCommand("""
+                var blocked = tx.Sql("""
                     select exists (select 1 from public.user_company uc
                         join public.company c on c.id = uc.company_id
                         where uc.user_id = $1 and uc.status = 'active' and c.status = 'suspended')
                     """);
-                blocked.Parameters.AddWithValue(user.Id);
-                if (await blocked.ExecuteScalarAsync(ct) is true)
+                if (await blocked.ExecuteScalarAsync([user.Id], ct) is true)
                     throw ProblemException.Forbidden("company_blocked", "O acesso a esta empresa está bloqueado.");
                 throw ProblemException.Forbidden("membership_inactive", "O acesso a esta empresa está suspenso.");
             }
@@ -332,13 +317,12 @@ public static partial class AuthEndpoints
 
         await using (var tx = await db.BeginWriteAsync(string.Empty, Guid.Empty, ct))
         {
-            await using var cmd = tx.CreateCommand("""
+            var cmd = tx.Sql("""
                 select id, user_id, company_id, family_id, expires_at, revoked_at
                 from public.refresh_token
                 where token_hash = $1
                 for update
                 """);
-            cmd.Parameters.AddWithValue(hash);
 
             Guid tokenId = Guid.Empty;
             DateTimeOffset expiresAt = default;
@@ -348,7 +332,7 @@ public static partial class AuthEndpoints
             companyId = string.Empty;
             familyId = Guid.Empty;
 
-            await using (var reader = await cmd.ExecuteReaderAsync(ct))
+            await using (var reader = await cmd.ExecuteReaderAsync([hash], cancellationToken: ct))
             {
                 if (await reader.ReadAsync(ct))
                 {
@@ -368,9 +352,7 @@ public static partial class AuthEndpoints
             if (revokedAt.HasValue)
             {
                 // Refresh token reuse detected -> revoke entire family
-                await using var revFamily = tx.CreateCommand("update public.refresh_token set revoked_at = now() where family_id = $1 and revoked_at is null");
-                revFamily.Parameters.AddWithValue(familyId);
-                await revFamily.ExecuteNonQueryAsync(ct);
+                await tx.Sql("update public.refresh_token set revoked_at = now() where family_id = $1 and revoked_at is null").ExecuteAsync([familyId], ct);
                 await tx.CommitAsync(ct);
                 throw ProblemException.Unauthorized("token_invalid", "Sessão inválida. Entre de novo.");
             }
@@ -378,9 +360,7 @@ public static partial class AuthEndpoints
             if (expiresAt <= DateTimeOffset.UtcNow)
                 throw ProblemException.Unauthorized("token_expired", "Sessão expirada. Entre de novo.");
 
-            await using var revokeOne = tx.CreateCommand("update public.refresh_token set revoked_at = now() where id = $1");
-            revokeOne.Parameters.AddWithValue(tokenId);
-            await revokeOne.ExecuteNonQueryAsync(ct);
+            await tx.Sql("update public.refresh_token set revoked_at = now() where id = $1").ExecuteAsync([tokenId], ct);
             await tx.CommitAsync(ct);
         }
 
@@ -398,26 +378,20 @@ public static partial class AuthEndpoints
         if (!string.IsNullOrWhiteSpace(refreshToken))
         {
             var hash = PasswordHasher.HashOpaqueToken(refreshToken);
-            await using var cmd = tx.CreateCommand("""
+            await tx.Sql("""
                 update public.refresh_token
                 set revoked_at = now()
                 where family_id = (select family_id from public.refresh_token where token_hash = $1 and user_id = $2 limit 1)
                   and revoked_at is null
-                """);
-            cmd.Parameters.AddWithValue(hash);
-            cmd.Parameters.AddWithValue(caller.UserId);
-            await cmd.ExecuteNonQueryAsync(ct);
+                """).ExecuteAsync([hash, caller.UserId], ct);
         }
         else if (caller.SessionId.HasValue)
         {
-            await using var cmd = tx.CreateCommand("""
+            await tx.Sql("""
                 update public.refresh_token
                 set revoked_at = now()
                 where family_id = $1 and user_id = $2 and revoked_at is null
-                """);
-            cmd.Parameters.AddWithValue(caller.SessionId.Value);
-            cmd.Parameters.AddWithValue(caller.UserId);
-            await cmd.ExecuteNonQueryAsync(ct);
+                """).ExecuteAsync([caller.SessionId.Value, caller.UserId], ct);
         }
         await tx.CommitAsync(ct);
         return Results.NoContent();
@@ -466,16 +440,16 @@ public static partial class AuthEndpoints
 
         await using (var tx = await db.BeginWriteAsync(string.Empty, caller.UserId, ct))
         {
-            await using var cmd = tx.CreateCommand("""
+            await tx.Sql("""
                 update public.custom_user
                 set name = $1, phone = $2, locale = coalesce($3, locale), updated_at = now()
                 where id = $4
-                """);
-            cmd.Parameters.AddWithValue(name!.Trim());
-            cmd.Parameters.AddWithValue(string.IsNullOrWhiteSpace(phone) ? DBNull.Value : phone.Trim());
-            cmd.Parameters.AddWithValue(string.IsNullOrWhiteSpace(locale) ? DBNull.Value : locale.Trim());
-            cmd.Parameters.AddWithValue(caller.UserId);
-            await cmd.ExecuteNonQueryAsync(ct);
+                """).ExecuteAsync([
+                name!.Trim(),
+                string.IsNullOrWhiteSpace(phone) ? DBNull.Value : phone.Trim(),
+                string.IsNullOrWhiteSpace(locale) ? DBNull.Value : locale.Trim(),
+                caller.UserId
+            ], ct);
             await tx.CommitAsync(ct);
         }
 
@@ -513,18 +487,8 @@ public static partial class AuthEndpoints
 
         var newHash = await hasher.HashAsync(newPassword, ct);
         await using var tx = await db.BeginWriteAsync(string.Empty, caller.UserId, ct);
-        await using (var cmd = tx.CreateCommand("update public.custom_user set password_hash = $1, password_changed_at = now(), updated_at = now() where id = $2"))
-        {
-            cmd.Parameters.AddWithValue(newHash);
-            cmd.Parameters.AddWithValue(caller.UserId);
-            await cmd.ExecuteNonQueryAsync(ct);
-        }
-        await using (var rev = tx.CreateCommand("update public.refresh_token set revoked_at = now() where user_id = $1 and revoked_at is null and family_id is distinct from $2"))
-        {
-            rev.Parameters.AddWithValue(caller.UserId);
-            rev.Parameters.AddWithValue(caller.SessionId.HasValue ? (object)caller.SessionId.Value : DBNull.Value);
-            await rev.ExecuteNonQueryAsync(ct);
-        }
+        await tx.Sql("update public.custom_user set password_hash = $1, password_changed_at = now(), updated_at = now() where id = $2").ExecuteAsync([newHash, caller.UserId], ct);
+        await tx.Sql("update public.refresh_token set revoked_at = now() where user_id = $1 and revoked_at is null and family_id is distinct from $2").ExecuteAsync([caller.UserId, caller.SessionId.HasValue ? (object)caller.SessionId.Value : DBNull.Value], ct);
         await tx.CommitAsync(ct);
         return Results.NoContent();
     }
@@ -548,12 +512,8 @@ public static partial class AuthEndpoints
         {
             var alive = await db.GlobalAsync(async (conn, token) =>
             {
-                await using var check = new NpgsqlCommand(
-                    "select exists (select 1 from public.refresh_token where user_id = $1 and family_id = $2 and revoked_at is null and expires_at > now())",
-                    conn);
-                check.Parameters.AddWithValue(caller.UserId);
-                check.Parameters.AddWithValue(caller.SessionId.Value);
-                return (bool)(await check.ExecuteScalarAsync(token))!;
+                var check = conn.Sql("select exists (select 1 from public.refresh_token where user_id = $1 and family_id = $2 and revoked_at is null and expires_at > now())");
+                return (bool)(await check.ExecuteScalarAsync([caller.UserId, caller.SessionId.Value], token))!;
             }, ct);
             if (!alive)
                 throw ProblemException.Unauthorized("token_invalid", "Sessão encerrada. Entre de novo.");
@@ -569,7 +529,7 @@ public static partial class AuthEndpoints
         var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
         var sessions = await db.GlobalAsync(async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select t.family_id, t.company_id, coalesce(c.trade_name, ''),
                        (select min(s.created_at) from public.refresh_token s where s.user_id = t.user_id and s.family_id = t.family_id)::timestamptz as started_at,
                        t.created_at, t.expires_at, coalesce(t.user_agent, ''), coalesce(t.ip, '')
@@ -577,11 +537,10 @@ public static partial class AuthEndpoints
                 left join public.company c on c.id = t.company_id
                 where t.user_id = $1 and t.revoked_at is null and t.expires_at > now()
                 order by t.created_at desc
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.UserId);
+                """);
 
             var list = new List<SessionResponse>();
-            await using var reader = await cmd.ExecuteReaderAsync(token);
+            await using var reader = await cmd.ExecuteReaderAsync([caller.UserId], cancellationToken: token);
             while (await reader.ReadAsync(token))
             {
                 var familyId = reader.GetGuid(0);
@@ -606,10 +565,8 @@ public static partial class AuthEndpoints
     {
         var caller = await AuthHelpers.AuthenticateAsync(ctx, ct);
         await using var tx = await db.BeginWriteAsync(string.Empty, caller.UserId, ct);
-        await using var cmd = tx.CreateCommand("update public.refresh_token set revoked_at = now() where user_id = $1 and family_id = $2 and revoked_at is null");
-        cmd.Parameters.AddWithValue(caller.UserId);
-        cmd.Parameters.AddWithValue(familyId);
-        var affected = await cmd.ExecuteNonQueryAsync(ct);
+        var cmd = tx.Sql("update public.refresh_token set revoked_at = now() where user_id = $1 and family_id = $2 and revoked_at is null");
+        var affected = await cmd.ExecuteAsync([caller.UserId, familyId], ct);
         await tx.CommitAsync(ct);
         if (affected == 0)
             throw ProblemException.NotFound();
@@ -621,14 +578,13 @@ public static partial class AuthEndpoints
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "company.read", ct);
         var detail = await db.GlobalAsync(async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, legal_name, trade_name, tax_regime, state_registration, municipal_registration,
                        email, phone, zip_code, street, number, complement, district, city, city_ibge_code,
                        state, cnae, website, created_at
                 from public.company where id = $1
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.CompanyId], cancellationToken: token);
             if (!await r.ReadAsync(token))
                 throw ProblemException.NotFound();
 
@@ -709,35 +665,35 @@ public static partial class AuthEndpoints
         var munReg = string.IsNullOrWhiteSpace(req.MunicipalRegistration) ? null : req.MunicipalRegistration.Trim();
 
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var cmd = tx.CreateCommand("""
+        await tx.Sql("""
             update public.company
             set legal_name = $1, trade_name = $2, tax_regime = coalesce($3, tax_regime), state_registration = $4,
                 municipal_registration = $5, email = $6, phone = $7, zip_code = $8, street = $9,
                 number = $10, complement = $11, district = $12, city = $13, city_ibge_code = $14,
                 state = $15, cnae = $16, website = $17, updated_at = $18, updated_by = $19
             where id = $20
-            """);
-        cmd.Parameters.AddWithValue(req.LegalName.Trim());
-        cmd.Parameters.AddWithValue(req.TradeName.Trim());
-        cmd.Parameters.AddWithValue((object?)taxRegime ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)stateReg ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)munReg ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(string.IsNullOrWhiteSpace(req.Email) ? DBNull.Value : DocumentValidator.NormalizeEmail(req.Email));
-        cmd.Parameters.AddWithValue((object?)req.Phone ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)req.ZipCode ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)req.Street ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)req.Number ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)req.Complement ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)req.District ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)req.City ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)req.CityIbgeCode ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)req.State?.Trim().ToUpperInvariant() ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)normalizedCnae ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)normalizedWebsite ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(tx.Now);
-        cmd.Parameters.AddWithValue(caller.UserId);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        await cmd.ExecuteNonQueryAsync(ct);
+            """).ExecuteAsync([
+            req.LegalName.Trim(),
+            req.TradeName.Trim(),
+            taxRegime,
+            stateReg,
+            munReg,
+            string.IsNullOrWhiteSpace(req.Email) ? DBNull.Value : DocumentValidator.NormalizeEmail(req.Email),
+            req.Phone,
+            req.ZipCode,
+            req.Street,
+            req.Number,
+            req.Complement,
+            req.District,
+            req.City,
+            req.CityIbgeCode,
+            (object?)req.State?.Trim().ToUpperInvariant() ?? DBNull.Value,
+            normalizedCnae,
+            normalizedWebsite,
+            tx.Now,
+            caller.UserId,
+            caller.CompanyId
+        ], ct);
         await tx.CommitAsync(ct);
 
         return await GetCurrentCompanyAsync(ctx, db, ct);
@@ -773,11 +729,9 @@ public static partial class AuthEndpoints
             ?? throw ProblemException.Unauthorized("unauthorized", "Usuário não encontrado.");
 
         Guid membershipId;
-        await using (var mCmd = tx.CreateCommand("select membership_id from public.user_company where user_id = $1 and tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and company_id = $2 and status = 'active'"))
         {
-            mCmd.Parameters.AddWithValue(userId);
-            mCmd.Parameters.AddWithValue(companyId);
-            var obj = await mCmd.ExecuteScalarAsync(ct);
+            var mCmd = tx.Sql("select membership_id from public.user_company where user_id = $1 and (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $2 and deleted_at is null) and company_id = $2 and status = 'active'");
+            var obj = await mCmd.ExecuteScalarAsync([userId, companyId], ct);
             if (obj is not Guid g)
                 throw ProblemException.Forbidden("membership_inactive", "O acesso a esta empresa está suspenso.");
             membershipId = g;
@@ -796,12 +750,9 @@ public static partial class AuthEndpoints
         var now = DateTimeOffset.UtcNow;
         if (revokeFamilyId.HasValue)
         {
-            await using var revOld = tx.CreateCommand(
+            var revOld = tx.Sql(
                 "update public.refresh_token set revoked_at = $1 where user_id = $2 and family_id = $3 and revoked_at is null");
-            revOld.Parameters.AddWithValue(now);
-            revOld.Parameters.AddWithValue(userId);
-            revOld.Parameters.AddWithValue(revokeFamilyId.Value);
-            await revOld.ExecuteNonQueryAsync(ct);
+            await revOld.ExecuteAsync([now, userId, revokeFamilyId.Value], ct);
         }
         var refreshToken = PasswordHasher.GenerateOpaqueToken();
         var refreshId = Guid.CreateVersion7();
@@ -813,36 +764,24 @@ public static partial class AuthEndpoints
         var userAgent = ctx.Request.Headers.UserAgent.FirstOrDefault();
         if (userAgent is not null && userAgent.Length > 500) userAgent = userAgent[..500];
 
-        await using (var rCmd = tx.CreateCommand("""
+        await tx.Sql("""
             insert into public.refresh_token (id, user_id, company_id, family_id, token_hash, expires_at, user_agent, ip, created_at)
             values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-            """))
-        {
-            rCmd.Parameters.AddWithValue(refreshId);
-            rCmd.Parameters.AddWithValue(userId);
-            rCmd.Parameters.AddWithValue(companyId);
-            rCmd.Parameters.AddWithValue(sessionId);
-            rCmd.Parameters.AddWithValue(PasswordHasher.HashOpaqueToken(refreshToken));
-            rCmd.Parameters.AddWithValue(refreshExpires);
-            rCmd.Parameters.AddWithValue((object?)userAgent ?? DBNull.Value);
-            rCmd.Parameters.AddWithValue((object?)ip ?? DBNull.Value);
-            rCmd.Parameters.AddWithValue(now);
-            await rCmd.ExecuteNonQueryAsync(ct);
-        }
+            """).ExecuteAsync([
+            refreshId,
+            userId,
+            companyId,
+            sessionId,
+            PasswordHasher.HashOpaqueToken(refreshToken),
+            refreshExpires,
+            userAgent,
+            ip,
+            now
+        ], ct);
 
-        await using (var lastCmd = tx.CreateCommand("update public.custom_user set last_tenant_id = $1 where id = $2"))
-        {
-            lastCmd.Parameters.AddWithValue(companyId);
-            lastCmd.Parameters.AddWithValue(userId);
-            await lastCmd.ExecuteNonQueryAsync(ct);
-        }
+        await tx.Sql("update public.custom_user set last_tenant_id = $1 where id = $2").ExecuteAsync([companyId, userId], ct);
 
-        await using (var touchCmd = tx.CreateCommand("update public.company set last_access_at = $1, inactivity_warnings = 0 where id = $2"))
-        {
-            touchCmd.Parameters.AddWithValue(now);
-            touchCmd.Parameters.AddWithValue(companyId);
-            await touchCmd.ExecuteNonQueryAsync(ct);
-        }
+        await tx.Sql("update public.company set last_access_at = $1, inactivity_warnings = 0 where id = $2").ExecuteAsync([now, companyId], ct);
 
         var accessToken = jwt.Issue(userId, user.Email, access.Roles, companyId, membershipId, sessionId, now, accessExpires);
         var companies = await GetActiveCompaniesAsync(tx.Connection, tx.Transaction, userId, ct);
@@ -865,29 +804,27 @@ public static partial class AuthEndpoints
 
     private static async Task<UserRow?> FindUserByEmailAsync(NpgsqlConnection conn, string email, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select id, name, email, password_hash, phone, locale, avatar_path, last_tenant_id,
                    failed_login_count, locked_until, (totp_enabled_at is not null)::boolean, blocked_at is not null
             from public.custom_user where email = $1
-            """, conn);
-        cmd.Parameters.AddWithValue(email);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+            """);
+        await using var r = await cmd.ExecuteReaderAsync([email], cancellationToken: ct);
         return await r.ReadAsync(ct) ? ReadUserRow(r) : null;
     }
 
     private static async Task<UserRow?> FindUserByIdAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid id, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select id, name, email, password_hash, phone, locale, avatar_path, last_tenant_id,
                    failed_login_count, locked_until, (totp_enabled_at is not null)::boolean, blocked_at is not null
             from public.custom_user where id = $1
-            """, conn, tx);
-        cmd.Parameters.AddWithValue(id);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+            """, tx);
+        await using var r = await cmd.ExecuteReaderAsync([id], cancellationToken: ct);
         return await r.ReadAsync(ct) ? ReadUserRow(r) : null;
     }
 
-    private static UserRow ReadUserRow(NpgsqlDataReader r) => new()
+    private static UserRow ReadUserRow(DbDataReader r) => new()
     {
         Id = r.GetGuid(0),
         Name = r.GetString(1),
@@ -905,9 +842,8 @@ public static partial class AuthEndpoints
 
     private static async Task<CompanyRow?> FindCompanyByIdAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, string id, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("select id, legal_name, trade_name, status, logo_path from public.company where id = $1", conn, tx);
-        cmd.Parameters.AddWithValue(id);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var cmd = conn.Sql("select id, legal_name, trade_name, status, logo_path from public.company where id = $1", tx);
+        await using var r = await cmd.ExecuteReaderAsync([id], cancellationToken: ct);
         if (!await r.ReadAsync(ct)) return null;
         return new CompanyRow
         {
@@ -921,16 +857,15 @@ public static partial class AuthEndpoints
 
     private static async Task<TenantMembershipSummary[]> GetActiveCompaniesAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid userId, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select c.id, c.trade_name, uc.roles
             from public.user_company uc
             join public.company c on c.id = uc.company_id
             where uc.user_id = $1 and uc.status = 'active' and c.status = 'active'
             order by c.trade_name, c.id
-            """, conn, tx);
-        cmd.Parameters.AddWithValue(userId);
+            """, tx);
         var list = new List<TenantMembershipSummary>();
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await using var r = await cmd.ExecuteReaderAsync([userId], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             var cid = r.GetString(0);

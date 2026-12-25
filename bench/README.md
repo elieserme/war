@@ -1,8 +1,22 @@
 # bench
 
+O [piloto de RLS](rls/PILOT.md) verifica o isolamento de tenant e empresa e mede o custo do contexto de leitura em um banco descartável.
+
+O [ensaio de RLS em marcas e modelos](rls/brands/README.md) verifica o isolamento dos filhos em páginas, detalhes e sincronização.
+
+A [D63 em modelos de contrato](rls/contracts/README.md) compara cadastro e impressão com RLS, incluindo ativação e reversão em banco descartável.
+
+O [teste do pool](rls/pool/README.md) compara quatro limites de conexão, a consulta do vínculo e os planos SQL da autorização.
+
 O [ensaio financeiro](mapper/finance/README.md) compara latência, alocações e repetição de operações em parcelas, baixas e estornos.
 
 A [auditoria de leituras e impressão](mapper/print/README.md) mede o efeito de reutilizar dados em vendas, ordens de serviço e compras.
+
+A [busca curta de produtos](access/search/short/README.md) compara planos SQL e latência HTTP para termos de dois caracteres em até 100 mil itens.
+
+A [comparação das estratégias de contagem](access/search/count/README.md) mede a busca de produtos com até 100 mil itens e a vazão com oito clientes em um catálogo pequeno.
+
+O [perfil de produtos e categorias](access/catalog-profile/README.md) compara as versões do Core com oito clientes e mede planejamento SQL, contagem, mapeamento e escrita do JSON com um cliente.
 
 A [pesquisa de produtos](access/search/README.md) compara contagem, página e planos SQL com mil, 10 mil e 100 mil produtos.
 
@@ -19,6 +33,8 @@ O [ensaio de autorização e detalhe por ID](access/README.md) compara viagens a
 O [ensaio de respostas pequenas](http/README.md) compara alocações de JSON e paginação, compressão e desempenho HTTP em Native AOT.
 
 O [perfil do Core em 24/12/2026](results/core-profile-2026-12-24/README.md) mede o SQL de acesso, a pré-compressão do catálogo e o bloqueio de saldo em vendas.
+
+A [repetição de 25/12/2026](README-go-vs-core-2026-12-25.md) compara o Core com o Go arquivado e com o executável anterior do Core sobre o mesmo esquema. Inclui os scripts para repetir as medições.
 
 O [benchmark de 24/12/2026](README-go-vs-core-2026-12-24.md) compara o Core Native AOT com a API Go arquivada em 13 cenários e na conclusão de vendas em dinheiro.
 

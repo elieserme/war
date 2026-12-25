@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -128,18 +129,16 @@ public static partial class ServiceOrdersParityEndpoints
         {
             await EnsureOrderAccessAsync(conn, null, caller, id, token);
 
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, kind, file_name, mime_type, size_bytes, description, path, thumb_path, created_at, created_by
                 from active_attachment
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and entity_type = $2 and entity_id = $3
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and entity_type = $2 and entity_id = $3
                 order by created_at asc nulls last, id asc
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(AttachmentEntityType);
-            cmd.Parameters.AddWithValue(id);
+                """);
 
             var list = new List<ServiceOrderAttachmentResponse>();
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            await using var r = await cmd.ExecuteReaderAsync([caller.CompanyId, AttachmentEntityType, id], cancellationToken: token);
             while (await r.ReadAsync(token))
                 list.Add(ReadAttachment(r, images));
             return list.ToArray();
@@ -282,41 +281,36 @@ public static partial class ServiceOrdersParityEndpoints
             if (status == "cancelled")
                 throw GenericCrudEngine.InvalidDocumentStatus("cancelled", "anexar");
 
-            await using (var countCmd = tx.CreateCommand(
-                "select count(*) from active_attachment where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and entity_type = $2 and entity_id = $3"))
             {
-                countCmd.Parameters.AddWithValue(caller.CompanyId);
-                countCmd.Parameters.AddWithValue(AttachmentEntityType);
-                countCmd.Parameters.AddWithValue(id);
-                var count = (long)(await countCmd.ExecuteScalarAsync(ct) ?? 0L);
+                var countCmd = tx.Sql(
+                "select count(*) from active_attachment where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and entity_type = $2 and entity_id = $3");
+                var count = (long)(await countCmd.ExecuteScalarAsync([caller.CompanyId, AttachmentEntityType, id], ct) ?? 0L);
                 if (count >= MaxAttachmentsPerOrder)
                     throw ProblemException.Invalid("file", $"Uma OS tem no máximo {MaxAttachmentsPerOrder} anexos.");
             }
 
-            await using (var ins = tx.CreateCommand("""
+            await tx.Sql("""
                 insert into attachment (
                     company_uuid, id, entity_type, entity_id, kind, path, thumb_path,
                     file_name, mime_type, size_bytes, checksum_sha256, description,
                     created_at, created_by, updated_at, updated_by)
                 values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $13, $14)
-                """))
-            {
-                ins.Parameters.AddWithValue(caller.CompanyId);
-                ins.Parameters.AddWithValue(attachmentId);
-                ins.Parameters.AddWithValue(AttachmentEntityType);
-                ins.Parameters.AddWithValue(id);
-                ins.Parameters.AddWithValue(kind);
-                ins.Parameters.AddWithValue(storageKey);
-                ins.Parameters.AddWithValue((object?)thumbKey ?? DBNull.Value);
-                ins.Parameters.AddWithValue(fileName);
-                ins.Parameters.AddWithValue(mimeType);
-                ins.Parameters.AddWithValue(data.Length);
-                ins.Parameters.AddWithValue(checksum);
-                ins.Parameters.AddWithValue((object?)description ?? DBNull.Value);
-                ins.Parameters.AddWithValue(tx.Now);
-                ins.Parameters.AddWithValue(caller.UserId);
-                await ins.ExecuteNonQueryAsync(ct);
-            }
+                """).ExecuteAsync([
+                caller.CompanyId,
+                attachmentId,
+                AttachmentEntityType,
+                id,
+                kind,
+                storageKey,
+                thumbKey,
+                fileName,
+                mimeType,
+                data.Length,
+                checksum,
+                description,
+                tx.Now,
+                caller.UserId
+            ], ct);
 
             await tx.CommitAsync(ct);
 
@@ -365,16 +359,13 @@ public static partial class ServiceOrdersParityEndpoints
 
         await using var tx = await db.BeginWriteAsync(caller, ct);
         await EnsureOrderAccessAsync(tx.Connection, tx.Transaction, caller, id, ct, forUpdate: true);
-        await using var del = tx.CreateCommand("""
-            update active_attachment set deleted_at = now(), updated_at = now(), updated_by = $5
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and entity_type = $2 and entity_id = $3 and id = $4 and deleted_at is null
+        var del = tx.Sql("""
+            update active_attachment set deleted_at = now(), updated_at = now(), updated_by = $6
+            where tenant_id = $1 and company_uuid = $2
+              and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+              and entity_type = $3 and entity_id = $4 and id = $5 and deleted_at is null
             """);
-        del.Parameters.AddWithValue(caller.CompanyId);
-        del.Parameters.AddWithValue(AttachmentEntityType);
-        del.Parameters.AddWithValue(id);
-        del.Parameters.AddWithValue(attachmentId);
-        del.Parameters.AddWithValue(caller.UserId);
-        if (await del.ExecuteNonQueryAsync(ct) != 1)
+        if (await del.ExecuteAsync([caller.TenantId, caller.CompanyUuid, AttachmentEntityType, id, attachmentId, caller.UserId], ct) != 1)
             throw ProblemException.NotFound("Anexo não encontrado.");
         await tx.CommitAsync(ct);
         return Results.NoContent();
@@ -538,22 +529,21 @@ public static partial class ServiceOrdersParityEndpoints
             short nfeSeries;
             int nfeNextHom, nfeNextProd;
 
-            await using (var fsCmd = prepTx.CreateCommand("""
-                select c.legal_name, c.tax_regime, c.state_registration, c.street, c.number, c.district,
-                       c.city, c.city_ibge_code, c.state, c.zip_code,
-                       coalesce(fs.nfe_environment, 'homologacao'), coalesce(fs.nfe_series, 1),
-                       coalesce(fs.nfe_next_number_homologacao, 1), coalesce(fs.nfe_next_number_producao, 1),
-                       coalesce(fs.nfe_operation_nature, 'Venda de mercadoria'),
-                       coalesce(fs.nfe_cfop_internal, '5102'), coalesce(fs.nfe_cfop_interstate, '6102'),
-                       fs.nfe_additional_info
-                from company c
-                left join fiscal_settings fs on fs.company_uuid = c.company_uuid
-                where c.id = $1
-                for update of c
-                """))
             {
-                fsCmd.Parameters.AddWithValue(caller.CompanyId);
-                await using var r = await fsCmd.ExecuteReaderAsync(ct);
+                var fsCmd = prepTx.Sql("""
+                    select c.legal_name, c.tax_regime, c.state_registration, c.street, c.number, c.district,
+                           c.city, c.city_ibge_code, c.state, c.zip_code,
+                           coalesce(fs.nfe_environment, 'homologacao'), coalesce(fs.nfe_series, 1),
+                           coalesce(fs.nfe_next_number_homologacao, 1), coalesce(fs.nfe_next_number_producao, 1),
+                           coalesce(fs.nfe_operation_nature, 'Venda de mercadoria'),
+                           coalesce(fs.nfe_cfop_internal, '5102'), coalesce(fs.nfe_cfop_interstate, '6102'),
+                           fs.nfe_additional_info
+                    from company c
+                    left join fiscal_settings fs on fs.company_uuid = c.company_uuid
+                    where c.id = $1
+                    for update of c
+                    """);
+                await using var r = await fsCmd.ExecuteReaderAsync([caller.CompanyId], cancellationToken: ct);
                 if (!await r.ReadAsync(ct))
                     throw ProblemException.NotFound("Empresa");
                 legalName = r.GetString(0);
@@ -588,20 +578,20 @@ public static partial class ServiceOrdersParityEndpoints
             Guid storeId;
             Guid? technicianId, attendantId;
 
-            await using (var soCmd = prepTx.CreateCommand("""
-                select so.code, so.status, so.store_id, so.technician_id, so.attendant_id,
-                       so.customer_notes, p.name, p.document,
-                       (select a.state from active_partner_address a
-                        where a.company_uuid = p.company_uuid and a.partner_id = p.id
-                        order by a.is_default desc, a.id limit 1)
-                from active_service_order so
-                join active_partner p on p.company_uuid = so.company_uuid and p.id = so.customer_id
-                where so.tenant_id = public.core_tenant($1) and so.company_uuid = public.core_company($1) and so.id = $2
-                """))
             {
-                soCmd.Parameters.AddWithValue(caller.CompanyId);
-                soCmd.Parameters.AddWithValue(id);
-                await using var r = await soCmd.ExecuteReaderAsync(ct);
+                var soCmd = prepTx.Sql("""
+                    select so.code, so.status, so.store_id, so.technician_id, so.attendant_id,
+                           so.customer_notes, p.name, p.document,
+                           (select a.state from active_partner_address a
+                            where a.company_uuid = p.company_uuid and a.partner_id = p.id
+                            order by a.is_default desc, a.id limit 1)
+                    from active_service_order so
+                    join active_partner p on p.company_uuid = so.company_uuid and p.id = so.customer_id
+                    where so.tenant_id = $1 and so.company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and so.id = $3
+                    """);
+                await using var r = await soCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: ct);
                 if (!await r.ReadAsync(ct))
                     throw ProblemException.NotFound("Ordem de serviço");
                 orderCode = r.GetString(0);
@@ -624,20 +614,20 @@ public static partial class ServiceOrdersParityEndpoints
 
             var partItems = new List<NfeItemBuildData>();
             var partsTotal = 0m;
-            await using (var itemsCmd = prepTx.CreateCommand("""
-                select p.sku, soi.description, p.ncm, p.cfop_default, coalesce(u.code, 'UN'),
-                       soi.quantity, soi.unit_price, soi.discount_amount, soi.total,
-                       coalesce(p.origin, 0), p.cst_csosn
-                from active_service_order_item soi
-                join active_product p on p.company_uuid = soi.company_uuid and p.id = soi.product_id
-                left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
-                where soi.tenant_id = public.core_tenant($1) and soi.company_uuid = public.core_company($1) and soi.service_order_id = $2 and soi.kind = 'product'
-                order by soi.line, soi.id
-                """))
             {
-                itemsCmd.Parameters.AddWithValue(caller.CompanyId);
-                itemsCmd.Parameters.AddWithValue(id);
-                await using var ir = await itemsCmd.ExecuteReaderAsync(ct);
+                var itemsCmd = prepTx.Sql("""
+                    select p.sku, soi.description, p.ncm, p.cfop_default, coalesce(u.code, 'UN'),
+                           soi.quantity, soi.unit_price, soi.discount_amount, soi.total,
+                           coalesce(p.origin, 0), p.cst_csosn
+                    from active_service_order_item soi
+                    join active_product p on p.company_uuid = soi.company_uuid and p.id = soi.product_id
+                    left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
+                    where soi.tenant_id = $1 and soi.company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and soi.service_order_id = $3 and soi.kind = 'product'
+                    order by soi.line, soi.id
+                    """);
+                await using var ir = await itemsCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: ct);
                 while (await ir.ReadAsync(ct))
                 {
                     partsTotal += ir.GetDecimal(8);
@@ -659,18 +649,11 @@ public static partial class ServiceOrdersParityEndpoints
                 throw ProblemException.BadRequest("A ordem de serviço não possui peças (produtos) para emissão de NF-e.");
 
             var seqCol = production ? "nfe_next_number_producao" : "nfe_next_number_homologacao";
-            await using (var bumpCmd = prepTx.CreateCommand($"""
+            await prepTx.Sql($"""
                 insert into fiscal_settings (company_uuid, {seqCol}, created_at, created_by, updated_at, updated_by)
                 values (public.core_company($1), $2, $3, $4, $3, $4)
                 on conflict (company_uuid) do update set {seqCol} = excluded.{seqCol}, updated_at = $3, updated_by = $4
-                """))
-            {
-                bumpCmd.Parameters.AddWithValue(caller.CompanyId);
-                bumpCmd.Parameters.AddWithValue(nextNumber + 1);
-                bumpCmd.Parameters.AddWithValue(prepTx.Now);
-                bumpCmd.Parameters.AddWithValue(caller.UserId);
-                await bumpCmd.ExecuteNonQueryAsync(ct);
-            }
+                """).ExecuteAsync([caller.CompanyId, nextNumber + 1, prepTx.Now, caller.UserId], ct);
 
             await prepTx.CommitAsync(ct);
 
@@ -744,34 +727,34 @@ public static partial class ServiceOrdersParityEndpoints
         await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             issuedAt = tx.Now;
-            await using var insertCmd = tx.CreateCommand("""
+            await tx.Sql("""
                 insert into fiscal_document (
                     company_uuid, id, kind, environment, source_type, source_id, source_code, status,
                     series, number, access_key, verification_code, customer_name, amount, request, messages,
                     issued_at, authorized_at, xml_path, pdf_path, created_at, created_by, updated_at, updated_by)
                 values (public.core_company($1), $2, 'nfe', $3, 'service_order', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb,
                         $15, $16, $17, $18, $15, $19, $15, $19)
-                """);
-            insertCmd.Parameters.AddWithValue(caller.CompanyId);
-            insertCmd.Parameters.AddWithValue(docId);
-            insertCmd.Parameters.AddWithValue(environment);
-            insertCmd.Parameters.AddWithValue(id);
-            insertCmd.Parameters.AddWithValue(orderCode);
-            insertCmd.Parameters.AddWithValue(docStatus);
-            insertCmd.Parameters.AddWithValue(buildCtx.Series.ToString(CultureInfo.InvariantCulture));
-            insertCmd.Parameters.AddWithValue(buildCtx.Number.ToString(CultureInfo.InvariantCulture));
-            insertCmd.Parameters.AddWithValue(finalAccessKey);
-            insertCmd.Parameters.AddWithValue((object?)workerResp.Protocol ?? DBNull.Value);
-            insertCmd.Parameters.AddWithValue((object?)buildCtx.CustomerName ?? DBNull.Value);
-            insertCmd.Parameters.AddWithValue(buildCtx.TotalAmount);
-            insertCmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, requestJson);
-            insertCmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, messagesJson);
-            insertCmd.Parameters.AddWithValue(tx.Now);
-            insertCmd.Parameters.AddWithValue(workerResp.Authorized ? (object)tx.Now : DBNull.Value);
-            insertCmd.Parameters.AddWithValue(xmlPath);
-            insertCmd.Parameters.AddWithValue(pdfPath);
-            insertCmd.Parameters.AddWithValue(caller.UserId);
-            await insertCmd.ExecuteNonQueryAsync(ct);
+                """).ExecuteAsync([
+                caller.CompanyId,
+                docId,
+                environment,
+                id,
+                orderCode,
+                docStatus,
+                buildCtx.Series.ToString(CultureInfo.InvariantCulture),
+                buildCtx.Number.ToString(CultureInfo.InvariantCulture),
+                finalAccessKey,
+                workerResp.Protocol,
+                buildCtx.CustomerName,
+                buildCtx.TotalAmount,
+                PgSql.Typed(NpgsqlDbType.Jsonb, requestJson),
+                PgSql.Typed(NpgsqlDbType.Jsonb, messagesJson),
+                tx.Now,
+                workerResp.Authorized ? (object)tx.Now : DBNull.Value,
+                xmlPath,
+                pdfPath,
+                caller.UserId
+            ], ct);
             await tx.CommitAsync(ct);
         }
 
@@ -1008,12 +991,10 @@ public static partial class ServiceOrdersParityEndpoints
         CancellationToken ct,
         bool forUpdate = false)
     {
-        var sql = "select status, store_id, technician_id, attendant_id from active_service_order where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2"
+        var sql = "select status, store_id, technician_id, attendant_id from active_service_order where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2"
             + (forUpdate ? " for update" : string.Empty);
-        await using var cmd = new NpgsqlCommand(sql, conn, tx);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue(orderId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var cmd = conn.Sql(sql, tx);
+        await using var r = await cmd.ExecuteReaderAsync([caller.CompanyId, orderId], cancellationToken: ct);
         if (!await r.ReadAsync(ct))
             throw ProblemException.NotFound();
 
@@ -1056,20 +1037,17 @@ public static partial class ServiceOrdersParityEndpoints
         ImageService images,
         CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select id, kind, file_name, mime_type, size_bytes, description, path, thumb_path, created_at, created_by
             from active_attachment
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and entity_type = $2 and entity_id = $3 and id = $4
-            """, conn, tx);
-        cmd.Parameters.AddWithValue(tenantId);
-        cmd.Parameters.AddWithValue(AttachmentEntityType);
-        cmd.Parameters.AddWithValue(orderId);
-        cmd.Parameters.AddWithValue(attachmentId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+            where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+              and entity_type = $2 and entity_id = $3 and id = $4
+            """, tx);
+        await using var r = await cmd.ExecuteReaderAsync([tenantId, AttachmentEntityType, orderId, attachmentId], cancellationToken: ct);
         return await r.ReadAsync(ct) ? ReadAttachment(r, images) : null;
     }
 
-    private static ServiceOrderAttachmentResponse ReadAttachment(NpgsqlDataReader r, ImageService images)
+    private static ServiceOrderAttachmentResponse ReadAttachment(DbDataReader r, ImageService images)
     {
         var path = r.GetString(6);
         var thumbPath = r.IsDBNull(7) ? null : r.GetString(7);

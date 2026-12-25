@@ -1,3 +1,4 @@
+using Decisao.Core.Api.Infrastructure.Data;
 using DbUp;
 using Npgsql;
 
@@ -11,7 +12,7 @@ public static class CoreMigrator
         var options = new NpgsqlConnectionStringBuilder(connection) { Pooling = false, MaxAutoPrepare = 0 };
         using var guard = new NpgsqlConnection(options.ConnectionString);
         guard.Open();
-        using var prepare = new NpgsqlCommand("""
+        var prepare = guard.Sql("""
             select pg_advisory_lock(hashtextextended('decisao.core.migrations', 0));
             do $guard$
             begin
@@ -25,8 +26,8 @@ public static class CoreMigrator
             end
             $guard$;
             create schema if not exists dbup;
-            """, guard);
-        prepare.ExecuteNonQuery();
+            """);
+        prepare.Execute(Array.Empty<object?>());
 
         var result = DeployChanges.To.PostgresqlDatabase(options.ConnectionString)
             .WithScriptsEmbeddedInAssembly(typeof(CoreMigrator).Assembly, name => name.EndsWith(".sql", StringComparison.Ordinal))

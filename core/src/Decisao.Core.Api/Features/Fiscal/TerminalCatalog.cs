@@ -34,9 +34,10 @@ internal static class TerminalCatalog
     {
         // One snapshot for the local date, issuer, append-only rule count and selected products.
         // Apply expiry after selecting the newest version so a closed predecessor never returns.
-        await using var cmd = new NpgsqlCommand("""
+        var batch = tx is null ? DbSession.CreateScopedRead(conn, caller) : new PgReadBatch(conn, tx);
+        batch.Add("""
             with profile as (
-                select i.state, i.regime, i.revision, coalesce($5, (now() at time zone 'America/Sao_Paulo')::date) as day,
+                select i.state, i.regime, i.revision, coalesce($5::date, (now() at time zone 'America/Sao_Paulo')::date) as day,
                        (select count(*) from fiscal_tax_rule
                         where tenant_id = $1 and company_uuid = $2 and store_id = $3 and deleted_at is null) as rule_revision
                 from fiscal_issuer i
@@ -61,11 +62,13 @@ internal static class TerminalCatalog
                     'classification',p.ncm,'origin',p.origin,'cest',p.cest,'municipality',null)
                 order by r.valid_from desc limit 1
             ) rule on rule.valid_until is null or rule.valid_until > i.day
-            """, conn, tx);
-        EstablishmentProfile.BindStore(cmd, caller, storeId);
-        cmd.Parameters.AddWithValue(ids);
-        cmd.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Date, (object?)issued ?? DBNull.Value);
-        await using var r = await cmd.ExecuteReaderAsync(token);
+            """, [
+            caller.TenantId, caller.CompanyUuid, storeId,
+            ids,
+            issued
+        ]);
+        await using var r = await batch.ExecuteReaderAsync(token);
+        if (tx is null) await r.NextResultAsync(token);
         if (!await r.ReadAsync(token)) throw ProblemException.NotFound();
         if (r.GetString(0) != "SP")
             throw new ProblemException(422, "invalid_offline_issuer", "Emitente incompatível", "Selecione uma loja de SP.");

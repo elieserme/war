@@ -9,7 +9,6 @@ using Decisao.Core.Api.Infrastructure.Configuration;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Sales;
 
@@ -149,15 +148,14 @@ public static partial class SalesEndpoints
         return await db.GlobalAsync(async (conn, token) =>
         {
             await using var tx = await conn.BeginTransactionAsync(token);
-            await using (var lockCmd = new NpgsqlCommand("select pg_try_advisory_xact_lock(1101)", conn, tx))
             {
-                if (await lockCmd.ExecuteScalarAsync(token) is not true)
+                var lockCmd = conn.Sql("select pg_try_advisory_xact_lock(1101)", tx);
+                if (await lockCmd.ExecuteScalarAsync([], token) is not true)
                     return 0L;
             }
 
             var companies = new List<string>();
-            await using (var cCmd = new NpgsqlCommand("select id from public.company where deleted_at is null and status = 'active' order by id", conn, tx))
-            await using (var r = await cCmd.ExecuteReaderAsync(token))
+            await using (var r = await conn.Sql("select id from public.company where deleted_at is null and status = 'active' order by id", tx).ExecuteReaderAsync([], cancellationToken: token))
             {
                 while (await r.ReadAsync(token))
                     companies.Add(r.GetString(0));
@@ -166,14 +164,14 @@ public static partial class SalesEndpoints
             long expired = 0;
             foreach (var company in companies)
             {
-                await using var uCmd = new NpgsqlCommand("""
+                var uCmd = conn.Sql("""
                     update active_sales_order
                     set status = 'expired', updated_at = now()
-                    where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and deleted_at is null and status = 'quote'
+                    where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                      and deleted_at is null and status = 'quote'
                       and valid_until < (now() at time zone 'America/Sao_Paulo')::date
-                    """, conn, tx);
-                uCmd.Parameters.AddWithValue(company);
-                expired += await uCmd.ExecuteNonQueryAsync(token);
+                    """, tx);
+                expired += await uCmd.ExecuteAsync([company], token);
             }
 
             await tx.CommitAsync(token);
@@ -393,18 +391,16 @@ public static partial class SalesEndpoints
 
         if (offlineAt.HasValue)
         {
-            await using var csCmd = tx.CreateCommand("""
+            var csCmd = tx.Sql("""
                 select id, financial_account_id, status
                 from cash_session
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and operator_id = $2 and store_id = $3
-                  and opened_at <= $4 and (closed_at is null or closed_at >= $4)
+                where tenant_id = $1 and company_uuid = $2
+                  and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                  and operator_id = $3 and store_id = $4
+                  and opened_at <= $5 and (closed_at is null or closed_at >= $5)
                 order by opened_at desc limit 1 for update
                 """);
-            csCmd.Parameters.AddWithValue(caller.CompanyId);
-            csCmd.Parameters.AddWithValue(caller.UserId);
-            csCmd.Parameters.AddWithValue(storeId);
-            csCmd.Parameters.AddWithValue(offlineAt.Value);
-            await using var r = await csCmd.ExecuteReaderAsync(ct);
+            await using var r = await csCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, caller.UserId, storeId, offlineAt.Value], cancellationToken: ct);
             if (await r.ReadAsync(ct))
             {
                 sessionId = r.GetGuid(0);
@@ -415,16 +411,15 @@ public static partial class SalesEndpoints
 
         if (sessionId is null)
         {
-            await using var csCmd = tx.CreateCommand("""
+            var csCmd = tx.Sql("""
                 select id, financial_account_id
                 from cash_session
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and operator_id = $2 and store_id = $3 and status = 'open'
+                where tenant_id = $1 and company_uuid = $2
+                  and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                  and operator_id = $3 and store_id = $4 and status = 'open'
                 order by opened_at desc limit 1 for share
                 """);
-            csCmd.Parameters.AddWithValue(caller.CompanyId);
-            csCmd.Parameters.AddWithValue(caller.UserId);
-            csCmd.Parameters.AddWithValue(storeId);
-            await using var r = await csCmd.ExecuteReaderAsync(ct);
+            await using var r = await csCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, caller.UserId, storeId], cancellationToken: ct);
             if (await r.ReadAsync(ct))
             {
                 sessionId = r.GetGuid(0);
@@ -594,20 +589,21 @@ public static partial class SalesEndpoints
 
         if (lateCashAdded > 0m && sessionId.HasValue)
         {
-            await using var lateCmd = tx.CreateCommand("""
+            await tx.Sql("""
                 update cash_session
                 set late_cash = late_cash + $1,
                     closing_amount_expected = closing_amount_expected + $1,
                     difference = closing_amount_declared - (closing_amount_expected + $1),
                     updated_at = $2, updated_by = $3
-                where tenant_id = public.core_tenant($4) and company_uuid = public.core_company($4) and id = $5
-                """);
-            lateCmd.Parameters.AddWithValue(FinanceLedgerService.Scale2(lateCashAdded));
-            lateCmd.Parameters.AddWithValue(tx.Now);
-            lateCmd.Parameters.AddWithValue(caller.UserId);
-            lateCmd.Parameters.AddWithValue(caller.CompanyId);
-            lateCmd.Parameters.AddWithValue(sessionId.Value);
-            await lateCmd.ExecuteNonQueryAsync(ct);
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $4 and deleted_at is null)
+                  and id = $5
+                """).ExecuteAsync([
+                FinanceLedgerService.Scale2(lateCashAdded),
+                tx.Now,
+                caller.UserId,
+                caller.CompanyId,
+                sessionId.Value
+            ], ct);
         }
 
         order.Set("paidAmount", FinanceLedgerService.Scale2(orderTotal));
@@ -684,16 +680,14 @@ public static partial class SalesEndpoints
     private static async Task UndoSalesChargesAsync(DbWriteTx tx, string sourceType, Guid sourceId, string reason, CancellationToken ct)
     {
         var titles = new List<(Guid Id, string Code)>();
-        await using (var cmd = tx.CreateCommand("""
-            select id, code from active_financial_title
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and source_type = $2 and source_id = $3 and status <> 'cancelled'
-            order by number for update
-            """))
         {
-            cmd.Parameters.AddWithValue(tx.TenantId);
-            cmd.Parameters.AddWithValue(sourceType);
-            cmd.Parameters.AddWithValue(sourceId);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = tx.Sql("""
+                select id, code from active_financial_title
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and source_type = $2 and source_id = $3 and status <> 'cancelled'
+                order by number for update
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([tx.TenantId, sourceType, sourceId], cancellationToken: ct);
             while (await r.ReadAsync(ct))
                 titles.Add((r.GetGuid(0), r.GetString(1)));
         }
@@ -701,17 +695,16 @@ public static partial class SalesEndpoints
         foreach (var (titleId, titleCode) in titles)
         {
             var instRows = new List<(Guid InstId, bool GeneratesReceivable)>();
-            await using (var icmd = tx.CreateCommand("""
-                select i.id, coalesce(pm.generates_receivable, true)
-                from active_financial_installment i
-                left join active_payment_method pm on pm.company_uuid = i.company_uuid and pm.id = i.payment_method_id
-                where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1) and i.title_id = $2
-                order by i.installment_number
-                """))
             {
-                icmd.Parameters.AddWithValue(tx.TenantId);
-                icmd.Parameters.AddWithValue(titleId);
-                await using var r = await icmd.ExecuteReaderAsync(ct);
+                var icmd = tx.Sql("""
+                    select i.id, coalesce(pm.generates_receivable, true)
+                    from active_financial_installment i
+                    left join active_payment_method pm on pm.company_uuid = i.company_uuid and pm.id = i.payment_method_id
+                    where (i.tenant_id, i.company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                      and i.title_id = $2
+                    order by i.installment_number
+                    """);
+                await using var r = await icmd.ExecuteReaderAsync([tx.TenantId, titleId], cancellationToken: ct);
                 while (await r.ReadAsync(ct))
                     instRows.Add((r.GetGuid(0), r.GetBoolean(1)));
             }
@@ -719,16 +712,15 @@ public static partial class SalesEndpoints
             foreach (var (instId, genRec) in instRows)
             {
                 var txs = new List<(Guid Id, Guid AccountId, string Direction, decimal Amount, string Description, Guid? CategoryId, Guid? CostCenterId, Guid? PartnerId, Guid? CashSessionId)>();
-                await using (var tcmd = tx.CreateCommand("""
-                    select id, account_id, direction, amount, description, category_id, cost_center_id, partner_id, cash_session_id
-                    from financial_transaction
-                    where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and installment_id = $2 and reversed_at is null and kind in ('settlement', 'fee')
-                    order by id for update
-                    """))
                 {
-                    tcmd.Parameters.AddWithValue(tx.TenantId);
-                    tcmd.Parameters.AddWithValue(instId);
-                    await using var r = await tcmd.ExecuteReaderAsync(ct);
+                    var tcmd = tx.Sql("""
+                        select id, account_id, direction, amount, description, category_id, cost_center_id, partner_id, cash_session_id
+                        from financial_transaction
+                        where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                          and installment_id = $2 and reversed_at is null and kind in ('settlement', 'fee')
+                        order by id for update
+                        """);
+                    await using var r = await tcmd.ExecuteReaderAsync([tx.TenantId, instId], cancellationToken: ct);
                     while (await r.ReadAsync(ct))
                     {
                         txs.Add((
@@ -760,40 +752,29 @@ public static partial class SalesEndpoints
                         CashSessionId: t.CashSessionId,
                         ReversalOf: t.Id), ct);
 
-                    await using var mark = tx.CreateCommand("update financial_transaction set reversed_at = $1 where tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and id = $3");
-                    mark.Parameters.AddWithValue(tx.Now);
-                    mark.Parameters.AddWithValue(tx.TenantId);
-                    mark.Parameters.AddWithValue(t.Id);
-                    await mark.ExecuteNonQueryAsync(ct);
+                    await tx.Sql("update financial_transaction set reversed_at = $1 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $2 and deleted_at is null) and id = $3").ExecuteAsync([tx.Now, tx.TenantId, t.Id], ct);
                 }
             }
 
-            await using (var updI = tx.CreateCommand("""
+            await tx.Sql("""
                 update active_financial_installment
                 set status = 'cancelled', updated_at = $1, updated_by = $2
-                where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3) and title_id = $4
-                """))
-            {
-                updI.Parameters.AddWithValue(tx.Now);
-                updI.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-                updI.Parameters.AddWithValue(tx.TenantId);
-                updI.Parameters.AddWithValue(titleId);
-                await updI.ExecuteNonQueryAsync(ct);
-            }
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $3 and deleted_at is null)
+                  and title_id = $4
+                """).ExecuteAsync([tx.Now, tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId, tx.TenantId, titleId], ct);
 
-            await using (var updT = tx.CreateCommand("""
+            await tx.Sql("""
                 update active_financial_title
                 set status = 'cancelled', cancelled_at = $1, cancel_reason = $2, updated_at = $1, updated_by = $3
-                where tenant_id = public.core_tenant($4) and company_uuid = public.core_company($4) and id = $5
-                """))
-            {
-                updT.Parameters.AddWithValue(tx.Now);
-                updT.Parameters.AddWithValue(reason);
-                updT.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-                updT.Parameters.AddWithValue(tx.TenantId);
-                updT.Parameters.AddWithValue(titleId);
-                await updT.ExecuteNonQueryAsync(ct);
-            }
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $4 and deleted_at is null)
+                  and id = $5
+                """).ExecuteAsync([
+                tx.Now,
+                reason,
+                tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId,
+                tx.TenantId,
+                titleId
+            ], ct);
         }
     }
 
@@ -915,10 +896,8 @@ public static partial class SalesEndpoints
 
             if (record.GetGuid("customerId") is { } custId)
             {
-                await using var pCmd = tx.CreateCommand("select name, document, active from active_partner where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2");
-                pCmd.Parameters.AddWithValue(tx.TenantId);
-                pCmd.Parameters.AddWithValue(custId);
-                await using var r = await pCmd.ExecuteReaderAsync(ct);
+                var pCmd = tx.Sql("select name, document, active from active_partner where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2");
+                await using var r = await pCmd.ExecuteReaderAsync([tx.TenantId, custId], cancellationToken: ct);
                 if (!await r.ReadAsync(ct) || !r.GetBoolean(2))
                     throw ProblemException.Invalid("customerId", "Cliente não encontrado.");
                 if (string.IsNullOrWhiteSpace(record.GetString("customerName")))
@@ -934,10 +913,8 @@ public static partial class SalesEndpoints
             var whId = record.GetGuid("warehouseId");
             if (whId is null)
             {
-                await using var defCmd = tx.CreateCommand("select id from active_warehouse where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and store_id = $2 and is_default order by id limit 1");
-                defCmd.Parameters.AddWithValue(tx.TenantId);
-                defCmd.Parameters.AddWithValue(storeId);
-                if (await defCmd.ExecuteScalarAsync(ct) is not Guid defWh)
+                var defCmd = tx.Sql("select id from active_warehouse where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and store_id = $2 and is_default order by id limit 1");
+                if (await defCmd.ExecuteScalarAsync([tx.TenantId, storeId], ct) is not Guid defWh)
                     throw ProblemException.Invalid("warehouseId", "A loja não tem depósito padrão.");
                 record.Set("warehouseId", defWh);
             }
@@ -1113,7 +1090,7 @@ public static partial class SalesEndpoints
             return Task.CompletedTask;
         }
 
-        public void Filter(IQueryCollection query, SqlQueryBuilder where, string tenantId)
+        public void Filter(IQueryCollection query, SqlQueryBuilder where, ITenantContext caller)
         {
             var fromRaw = query["dateFrom"].FirstOrDefault();
             if (!string.IsNullOrWhiteSpace(fromRaw))

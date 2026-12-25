@@ -6,7 +6,6 @@ using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
 using Decisao.Core.Api.Infrastructure.Serialization;
 using Microsoft.AspNetCore.Http.Features;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Fiscal;
 
@@ -29,7 +28,7 @@ internal static class StoreCertificate
 
         var issuer = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select i.cnpj, c.fingerprint
                 from fiscal_issuer i
                 join store s on (s.tenant_id,s.company_uuid,s.id) = (i.tenant_id,i.company_uuid,i.id)
@@ -37,36 +36,33 @@ internal static class StoreCertificate
                     and c.deleted_at is null
                 where i.tenant_id = $1 and i.company_uuid = $2 and i.id = $3
                     and s.deleted_at is null and i.deleted_at is null
-                """, conn);
-            Bind(cmd, caller, storeId);
-            await using var reader = await cmd.ExecuteReaderAsync(token);
+                """);
+            await using var reader = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId], cancellationToken: token);
             if (!await reader.ReadAsync(token)) throw ProblemException.NotFound();
             return (Cnpj: reader.GetString(0), Previous: reader.IsDBNull(1) ? null : reader.GetString(1));
         }, ct);
 
         var (view, body, expected) = await UploadAsync(request, issuer.Cnpj, storeId, caller, settings, ct);
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var mutex = tx.CreateCommand("""
+        var mutex = tx.Sql("""
             select i.cnpj from fiscal_issuer i
             join store s on (s.tenant_id,s.company_uuid,s.id) = (i.tenant_id,i.company_uuid,i.id)
             where i.tenant_id = $1 and i.company_uuid = $2 and i.id = $3
                 and s.deleted_at is null and i.deleted_at is null for update of s, i
             """);
-        Bind(mutex, caller, storeId);
-        if (await mutex.ExecuteScalarAsync(ct) is not string cnpj || cnpj != issuer.Cnpj)
+        if (await mutex.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, storeId], ct) is not string cnpj || cnpj != issuer.Cnpj)
             throw ProblemException.NotFound();
 
-        await using var check = tx.CreateCommand("""
+        var check = tx.Sql("""
             select fingerprint from store_certificate
             where tenant_id = $1 and company_uuid = $2 and id = $3 and deleted_at is null
             """);
-        Bind(check, caller, storeId);
-        var current = await check.ExecuteScalarAsync(ct) as string;
+        var current = await check.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, storeId], ct) as string;
         if (current == view.Fingerprint) return TypedResults.Ok(view);
         if (current != issuer.Previous || expected != null && expected != (current ?? ""))
             throw ProblemException.Conflict("certificate_changed", "Recarregue o certificado antes de substituir.");
 
-        await using var save = tx.CreateCommand("""
+        var save = tx.Sql("""
             insert into store_certificate (tenant_id, company_uuid, id, fingerprint, valid_from, valid_until, body)
             values ($1,$2,$3,$4,$5,$6,$7)
             on conflict (tenant_id, company_uuid, id) do update set
@@ -75,12 +71,13 @@ internal static class StoreCertificate
             where store_certificate.tenant_id = $1 and store_certificate.company_uuid = $2
                 and store_certificate.deleted_at is null
             """);
-        Bind(save, caller, storeId);
-        save.Parameters.AddWithValue(view.Fingerprint);
-        save.Parameters.AddWithValue(view.ValidFrom);
-        save.Parameters.AddWithValue(view.ValidUntil);
-        save.Parameters.AddWithValue(body);
-        if (await save.ExecuteNonQueryAsync(ct) != 1) throw ProblemException.NotFound();
+        if (await save.ExecuteAsync([
+            caller.TenantId, caller.CompanyUuid, storeId,
+            view.Fingerprint,
+            view.ValidFrom,
+            view.ValidUntil,
+            body
+        ], ct) != 1) throw ProblemException.NotFound();
         await tx.AuditAsync("StoreCertificate", storeId, current is null ? AuditRevType.Create : AuditRevType.Update,
             JsonSerializer.Serialize(view, AppJsonContext.Default.StoreCertificateView), ct);
         await tx.CommitAsync(ct);
@@ -117,13 +114,6 @@ internal static class StoreCertificate
         {
             throw InvalidUpload();
         }
-    }
-
-    private static void Bind(NpgsqlCommand cmd, CallerContext caller, Guid storeId)
-    {
-        cmd.Parameters.AddWithValue(caller.TenantId);
-        cmd.Parameters.AddWithValue(caller.CompanyUuid);
-        cmd.Parameters.AddWithValue(storeId);
     }
 
     private static ProblemException InvalidUpload() =>

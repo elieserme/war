@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
-using Npgsql;
 
 namespace Decisao.Core.Api.Infrastructure.Data;
 
@@ -14,31 +13,21 @@ internal sealed class FlatPageResult(HttpContext context, DbSession db, CallerCo
 
     protected override async Task WriteAsync(Utf8JsonWriter writer)
     {
-        NpgsqlBatchCommand BuildCount()
-        {
-            var command = new NpgsqlBatchCommand($"select count(*) from {spec.Table}{where.Sql}");
-            foreach (var value in where.Parameters)
-                command.Parameters.AddWithValue(value ?? DBNull.Value);
-            return command;
-        }
-
+        var countSql = $"select count(*) from {spec.Table}{where.Sql}";
         var services = context.RequestServices;
         List<CrudRecord>? records = null;
         writer.WriteStartArray();
         var total = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var batch = new NpgsqlBatch(conn);
+            var scoped = spec.RowSecurity;
+            var batch = scoped ? DbSession.CreateScopedRead(conn, caller) : new PgReadBatch(conn);
             var deferCount = spec.Table == "product" && !string.IsNullOrWhiteSpace(context.Request.Query["q"]);
-            if (deferCount)
-                batch.BatchCommands.Add(new NpgsqlBatchCommand(SearchPlan));
-            else
-                batch.BatchCommands.Add(BuildCount());
-            var pageCommand = new NpgsqlBatchCommand(pageSql);
-            foreach (var value in where.Parameters)
-                pageCommand.Parameters.AddWithValue(value ?? DBNull.Value);
-            batch.BatchCommands.Add(pageCommand);
+            if (deferCount) batch.Add(SearchPlan, []);
+            else batch.Add(countSql, where.Parameters);
+            batch.Add(pageSql, where.Parameters);
 
             await using var reader = await batch.ExecuteReaderAsync(token);
+            if (scoped) await reader.NextResultAsync(token);
             long count = 0;
             if (!deferCount)
             {
@@ -72,10 +61,14 @@ internal sealed class FlatPageResult(HttpContext context, DbSession db, CallerCo
                 return paging.Offset + returned;
 
             await reader.CloseAsync();
-            await using var exact = new NpgsqlBatch(conn);
-            exact.BatchCommands.Add(new NpgsqlBatchCommand(SearchPlan));
-            exact.BatchCommands.Add(BuildCount());
-            return (long)(await exact.ExecuteScalarAsync(token))!;
+            var exact = scoped ? DbSession.CreateScopedRead(conn, caller) : new PgReadBatch(conn);
+            exact.Add(SearchPlan, []);
+            exact.Add(countSql, where.Parameters);
+            if (!scoped) return await exact.CountAsync(token);
+            await using var counts = await exact.ExecuteReaderAsync(token);
+            await counts.NextResultAsync(token);
+            await counts.ReadAsync(token);
+            return counts.GetInt64(0);
         }, context.RequestAborted);
         if (records is not null)
         {

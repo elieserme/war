@@ -26,7 +26,7 @@ internal static class QueueNfce
         Guid storeId, Guid id, AppSettings settings, CancellationToken ct, bool newContingency = false)
     {
         // Serialize with signing and other queue requests. Read the job in a fresh statement after the lock.
-        await using var source = tx.CreateCommand("""
+        var source = tx.Sql("""
             select c.sale_id, c.issued_at, c.number, c.terminal_id is not null, i.cnpj, f.series
             from nfce_contingency c
             join fiscal_series f on (f.tenant_id,f.company_uuid,f.store_id,f.id) =
@@ -38,11 +38,9 @@ internal static class QueueNfce
               and c.deleted_at is null and f.deleted_at is null and i.deleted_at is null and s.deleted_at is null
             for update of c for share of i,s
             """);
-        EstablishmentProfile.BindStore(source, caller, storeId);
-        source.Parameters.AddWithValue(id);
         Guid sale;
         string prefix;
-        await using (var r = await source.ExecuteReaderAsync(ct))
+        await using (var r = await source.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId, id], cancellationToken: ct))
         {
             if (!await r.ReadAsync(ct)) throw ProblemException.NotFound();
             sale = r.GetGuid(0);
@@ -53,7 +51,7 @@ internal static class QueueNfce
         var existing = await ReadNfceDispatch.FindAsync(tx.Connection, tx.Transaction, caller, storeId, id, ct);
         if (existing != null) return (existing, false);
 
-        await using var archive = tx.CreateCommand("""
+        var archive = tx.Sql("""
             select coalesce(a.body,c.body), coalesce(a.digest,c.digest), c.request_hash, c.sale_id,
                    c.series_id, c.number, a.id, a.fingerprint, o.status, a.sync_generation
             from nfce_contingency c
@@ -64,11 +62,9 @@ internal static class QueueNfce
             where c.tenant_id = $1 and c.company_uuid = $2 and c.store_id = $3 and c.id = $4
               and c.deleted_at is null and o.deleted_at is null for share of o
             """);
-        EstablishmentProfile.BindStore(archive, caller, storeId);
-        archive.Parameters.AddWithValue(id);
         SimulationDocuments.Archive file;
         string? generation;
-        await using (var r = await archive.ExecuteReaderAsync(ct))
+        await using (var r = await archive.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId, id], cancellationToken: ct))
         {
             if (!await r.ReadAsync(ct) || r.GetString(8) != "completed")
                 throw ProblemException.Conflict("source_changed", "Confira a venda concluída.");
@@ -80,7 +76,7 @@ internal static class QueueNfce
             generation = newContingency ? settings.SyncGeneration : r.IsDBNull(9) ? null : r.GetString(9);
         }
         var key = ReadKey(file, settings, caller, storeId, id, prefix);
-        await using var insert = tx.CreateCommand("""
+        var insert = tx.Sql("""
             with queued as (
                 insert into nfce_dispatch
                     (tenant_id,company_uuid,store_id,document_id,sale_id,access_key,digest,status,
@@ -96,16 +92,17 @@ internal static class QueueNfce
             )
             select q.next_attempt,a.new_values::text from queued q cross join audited a
             """);
-        EstablishmentProfile.BindStore(insert, caller, storeId);
-        insert.Parameters.AddWithValue(id);
-        insert.Parameters.AddWithValue(sale);
-        insert.Parameters.AddWithValue(key);
-        insert.Parameters.AddWithValue(file.Digest);
-        insert.Parameters.AddWithValue(caller.UserId);
-        insert.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Text, (object?)generation ?? DBNull.Value);
         DateTimeOffset next;
         string snapshot;
-        await using (var r = await insert.ExecuteReaderAsync(ct))
+        await using (var r = await insert.ExecuteReaderAsync([
+            caller.TenantId, caller.CompanyUuid, storeId,
+            id,
+            sale,
+            key,
+            file.Digest,
+            caller.UserId,
+            PgSql.Typed(NpgsqlTypes.NpgsqlDbType.Text, generation)
+        ], cancellationToken: ct))
         {
             if (!await r.ReadAsync(ct)) throw InvalidArchive();
             next = r.GetFieldValue<DateTimeOffset>(0);

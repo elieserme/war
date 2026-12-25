@@ -33,7 +33,7 @@ internal static class ReadNfceDispatch
     internal static async Task<NfceDispatch?> FindAsync(NpgsqlConnection conn, NpgsqlTransaction? transaction,
         CallerContext caller, Guid storeId, Guid id, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select d.access_key, d.status, d.attempts, d.code, d.cancel_status, d.rechecked, d.next_attempt,
                    d.protocol, d.cancel_protocol, d.service_code, d.checked_at
             from nfce_dispatch d
@@ -46,10 +46,8 @@ internal static class ReadNfceDispatch
             where d.tenant_id = $1 and d.company_uuid = $2 and d.store_id = $3 and d.document_id = $4
               and d.deleted_at is null and i.deleted_at is null and s.deleted_at is null
               and o.deleted_at is null and c.deleted_at is null
-            """, conn, transaction);
-        EstablishmentProfile.BindStore(cmd, caller, storeId);
-        cmd.Parameters.AddWithValue(id);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+            """, transaction);
+        await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId, id], cancellationToken: ct);
         if (!await r.ReadAsync(ct)) return null;
 
         string? Text(int index) => r.IsDBNull(index) ? null : r.GetString(index);

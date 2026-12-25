@@ -518,5 +518,18 @@ public sealed partial class SalesTests(ApiFixture fixture)
             Assert.Contains(want, body);
         }
         Assert.DoesNotContain("{{", body);
+
+        const string templates = "/v1/contract-templates";
+        var other = await Api.SignUp("Loja B");
+        await Api.Create(other, templates, new { kind = "sale", name = "Outro", body = "Outra empresa" });
+        var template = await Api.Create(o, templates, new { kind = "sale", name = "Termo A", body = "Venda {{venda.numero}}" });
+        var path = $"/v1/sales-orders/{id}/print";
+        var custom = (await Api.Get(path, o)).Expect(200);
+        Assert.Equal("Termo A", custom.S("contract.name"));
+        Assert.Equal("Venda " + print.S("order.code"), custom.S("contract.body"));
+        (await Api.Delete($"{templates}/{template}", o)).Expect(204);
+        Assert.Equal(print.S("contract.name"), (await Api.Get(path, o)).Expect(200).S("contract.name"));
+        (await Api.Post($"{templates}/{template}/restore", new RawJson("null"), o)).Expect(200);
+        Assert.Equal("Termo A", (await Api.Get(path, o)).Expect(200).S("contract.name"));
     }
 }

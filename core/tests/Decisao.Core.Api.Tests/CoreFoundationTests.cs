@@ -132,7 +132,12 @@ public sealed class CoreFoundationTests
             new("decimals", "decimals", ColumnKind.SmallInt, Nullable: false)
         ];
 
-        var qb = new SqlQueryBuilder("select id from unit where tenant_id = ").BindTenant("11222333000181");
+        var access = new MembershipAccess(true, true, false, [], [], [], Guid.NewGuid(), CompanyUuid: Guid.NewGuid());
+        var caller = new CallerContext(Guid.NewGuid(), "", "11222333000181", Guid.NewGuid(), null, access);
+        var qb = new SqlQueryBuilder("select id from unit where tenant_id = ").BindActiveTenant(caller);
+        Assert.Equal(caller.TenantId, qb.Parameters[0]);
+        Assert.Equal(caller.CompanyUuid, qb.Parameters[1]);
+        Assert.Contains("where tenant_id = $1 and company_uuid = $2", qb.Sql);
         qb.ApplyFilters(cols,
         [
             ("name:contains", "quilo"),
@@ -143,10 +148,10 @@ public sealed class CoreFoundationTests
 
         var order = SqlQueryBuilder.BuildOrderBy(cols, [("sort", "-decimals,name")]);
 
-        Assert.Contains("lower(name) like $2 escape '!'", qb.Sql);
-        Assert.Contains("and active = $3", qb.Sql);
-        Assert.Contains("and decimals >= $4", qb.Sql);
-        Assert.Contains("public.search_text(code) like public.search_text($5)", qb.Sql);
+        Assert.Contains("lower(name) like $3 escape '!'", qb.Sql);
+        Assert.Contains("and active = $4", qb.Sql);
+        Assert.Contains("and decimals >= $5", qb.Sql);
+        Assert.Contains("public.search_text(code) like public.search_text($6)", qb.Sql);
         Assert.Equal(" order by decimals desc nulls last, name asc nulls last, id asc", order);
 
         Assert.Throws<ProblemException>(() =>

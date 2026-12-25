@@ -1,8 +1,8 @@
+using System.Data.Common;
 using Decisao.Core.Api.Features.Auth;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Finance;
 
@@ -70,20 +70,18 @@ public static partial class FinanceEndpoints
             if (dueTo.HasValue) where.Push(" and i.due_date <= ").Bind(dueTo.Value);
             if (overdue) where.Push(" and i.status in ('open', 'partial') and i.due_date < ").Bind(today);
 
-            await using var countCmd = new NpgsqlCommand($"select count(*) {InstallmentFromSql} {where.Sql}", conn);
-            foreach (var p in where.Parameters) countCmd.Parameters.AddWithValue(p ?? DBNull.Value);
-            var count = (long)(await countCmd.ExecuteScalarAsync(token))!;
+            var countCmd = conn.Sql($"select count(*) {InstallmentFromSql} {where.Sql}");
+            var count = (long)(await countCmd.ExecuteScalarAsync([.. where.Parameters], token))!;
 
-            await using var sel = new NpgsqlCommand($"""
+            var sel = conn.Sql($"""
                 select {InstallmentSelectCols}
                 {InstallmentFromSql} {where.Sql}
                 order by i.due_date asc, i.id asc
                 offset {paging.Offset} limit {paging.Size}
-                """, conn);
-            foreach (var p in where.Parameters) sel.Parameters.AddWithValue(p ?? DBNull.Value);
+                """);
 
             var list = new List<FinancialInstallmentResponse>();
-            await using var r = await sel.ExecuteReaderAsync(token);
+            await using var r = await sel.ExecuteReaderAsync([.. where.Parameters], cancellationToken: token);
             while (await r.ReadAsync(token)) list.Add(ReadInstallment(r, today));
             return (list.ToArray(), count);
         }, ct);
@@ -98,21 +96,18 @@ public static partial class FinanceEndpoints
         var today = TodayLocal();
         var item = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand($"""
+            var cmd = conn.Sql($"""
                 select {InstallmentSelectCols}
                 {InstallmentFromSql}
                 where i.tenant_id = $1 and i.company_uuid = $2 and i.id = $3
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.TenantId);
-            cmd.Parameters.AddWithValue(caller.CompanyUuid);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: token);
             return await r.ReadAsync(token) ? ReadInstallment(r, today) : null;
         }, ct);
         return item is null ? throw ProblemException.NotFound() : Results.Ok(item);
     }
 
-    private static FinancialInstallmentResponse ReadInstallment(NpgsqlDataReader r, DateOnly today)
+    private static FinancialInstallmentResponse ReadInstallment(DbDataReader r, DateOnly today)
     {
         var due = r.GetFieldValue<DateOnly>(10);
         var amt = r.GetDecimal(11);

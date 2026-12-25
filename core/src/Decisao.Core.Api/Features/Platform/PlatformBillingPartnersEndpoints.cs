@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -128,16 +129,15 @@ public static partial class PlatformBillingPartnersEndpoints
             }
 
             var whereSql = where.Count > 0 ? "where " + string.Join(" and ", where) : string.Empty;
-            await using var cnt = new NpgsqlCommand($"select count(*) from invoice i {whereSql}", conn);
-            foreach (var a in args) cnt.Parameters.AddWithValue(a);
-            var totalCount = (long)(await cnt.ExecuteScalarAsync(tok) ?? 0L);
+            var cnt = conn.Sql($"select count(*) from invoice i {whereSql}");
+            var totalCount = (long)(await cnt.ExecuteScalarAsync([.. args], tok) ?? 0L);
 
             args.Add(page.Size);
             var lim = args.Count;
             args.Add(page.Offset);
             var off = args.Count;
 
-            await using var cmd = new NpgsqlCommand($"""
+            var cmd = conn.Sql($"""
                 select i.id, i.number, i.company_id, i.company_name, i.plan_id, coalesce(p.name, ''),
                        i.period_start, i.period_end, i.amount, i.discount, i.credit_applied, i.total,
                        i.refunded, i.paid_amount, i.status, i.due_at, i.paid_at, i.payment_method,
@@ -147,11 +147,10 @@ public static partial class PlatformBillingPartnersEndpoints
                 {whereSql}
                 order by i.created_at desc, i.number desc
                 limit ${lim} offset ${off}
-                """, conn);
-            foreach (var a in args) cmd.Parameters.AddWithValue(a);
+                """);
 
             var list = new List<(Guid Id, JsonObject View)>();
-            await using (var r = await cmd.ExecuteReaderAsync(tok))
+            await using (var r = await cmd.ExecuteReaderAsync([.. args], cancellationToken: tok))
             {
                 while (await r.ReadAsync(tok))
                 {
@@ -196,15 +195,12 @@ public static partial class PlatformBillingPartnersEndpoints
             var now = DateTimeOffset.UtcNow;
             var company = await LockInvoiceWithSubscriptionAsync(conn, tx, id, tok);
 
-            await using var sel = new NpgsqlCommand(
-                "select number, status, due_at from invoice where id = $1 for update",
-                conn, tx);
-            sel.Parameters.AddWithValue(id);
+            var sel = conn.Sql("select number, status, due_at from invoice where id = $1 for update", tx);
 
             long number;
             string status;
             DateTimeOffset oldDue;
-            await using (var r = await sel.ExecuteReaderAsync(tok))
+            await using (var r = await sel.ExecuteReaderAsync([id], cancellationToken: tok))
             {
                 if (!await r.ReadAsync(tok))
                     throw ProblemException.NotFound("Fatura não encontrada.");
@@ -216,15 +212,12 @@ public static partial class PlatformBillingPartnersEndpoints
             if (status != "open")
                 throw ProblemException.Conflict("invoice_not_open", $"A fatura {number} não está em aberto.");
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update invoice
                 set due_at = $1, due_soon_sent_at = null, overdue_sent_at = null, read_only_sent_at = null, updated_at = $2
                 where id = $3
-                """, conn, tx);
-            upd.Parameters.AddWithValue(dueAt.Value);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(id);
-            await upd.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await upd.ExecuteAsync([dueAt.Value, now, id], tok);
 
             await PlatformBillingLogic.SettleSubscriptionAsync(conn, tx, settings, company, now, tok);
 
@@ -263,15 +256,12 @@ public static partial class PlatformBillingPartnersEndpoints
             var now = DateTimeOffset.UtcNow;
             var company = await LockInvoiceWithSubscriptionAsync(conn, tx, id, tok);
 
-            await using var sel = new NpgsqlCommand(
-                "select number, status, total from invoice where id = $1 for update",
-                conn, tx);
-            sel.Parameters.AddWithValue(id);
+            var sel = conn.Sql("select number, status, total from invoice where id = $1 for update", tx);
 
             long number;
             string status;
             decimal total;
-            await using (var r = await sel.ExecuteReaderAsync(tok))
+            await using (var r = await sel.ExecuteReaderAsync([id], cancellationToken: tok))
             {
                 if (!await r.ReadAsync(tok))
                     throw ProblemException.NotFound("Fatura não encontrada.");
@@ -339,20 +329,19 @@ public static partial class PlatformBillingPartnersEndpoints
             var now = DateTimeOffset.UtcNow;
             var company = await LockInvoiceWithSubscriptionAsync(conn, tx, id, tok);
 
-            await using var sel = new NpgsqlCommand("""
+            var sel = conn.Sql("""
                 select number, status, total, paid_amount, refunded, payment_method, mp_payment_id, company_name
                 from invoice
                 where id = $1
                 for update
-                """, conn, tx);
-            sel.Parameters.AddWithValue(id);
+                """, tx);
 
             long number;
             string status, companyName;
             decimal total, refunded;
             decimal? paidAmount;
             string? paymentMethod, mpPaymentId;
-            await using (var r = await sel.ExecuteReaderAsync(tok))
+            await using (var r = await sel.ExecuteReaderAsync([id], cancellationToken: tok))
             {
                 if (!await r.ReadAsync(tok))
                     throw ProblemException.NotFound("Fatura não encontrada.");
@@ -389,31 +378,25 @@ public static partial class PlatformBillingPartnersEndpoints
                 mpRefundId = await RefundMercadoPagoAsync(httpFactory, settings, mpPaymentId, partial, idempKey, tok);
             }
 
-            await using var insRef = new NpgsqlCommand("""
+            var insRef = conn.Sql("""
                 insert into invoice_refund (id, invoice_id, amount, reason, mp_refund_id, account_id, created_at)
                 values ($1, $2, $3, $4, $5, $6, $7)
-                """, conn, tx);
-            insRef.Parameters.AddWithValue(Guid.CreateVersion7());
-            insRef.Parameters.AddWithValue(id);
-            insRef.Parameters.AddWithValue(refundAmount);
-            insRef.Parameters.AddWithValue(trimmedReason);
-            insRef.Parameters.AddWithValue((object?)mpRefundId ?? DBNull.Value);
-            insRef.Parameters.AddWithValue(caller.AccountId);
-            insRef.Parameters.AddWithValue(now);
-            await insRef.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await insRef.ExecuteAsync([
+                Guid.CreateVersion7(),
+                id,
+                refundAmount,
+                trimmedReason,
+                mpRefundId,
+                caller.AccountId,
+                now
+            ], tok);
 
             await PlatformBillingLogic.TakeBackCommissionAsync(conn, tx, id, company, refundAmount, now, tok);
 
             var nextRefunded = refunded + refundAmount;
             var nextStatus = nextRefunded < paid ? "paid" : "refunded";
-            await using var updInv = new NpgsqlCommand(
-                "update invoice set refunded = $1, status = $2, updated_at = $3 where id = $4",
-                conn, tx);
-            updInv.Parameters.AddWithValue(nextRefunded);
-            updInv.Parameters.AddWithValue(nextStatus);
-            updInv.Parameters.AddWithValue(now);
-            updInv.Parameters.AddWithValue(id);
-            await updInv.ExecuteNonQueryAsync(tok);
+            await conn.Sql("update invoice set refunded = $1, status = $2, updated_at = $3 where id = $4", tx).ExecuteAsync([nextRefunded, nextStatus, now, id], tok);
 
             var data = new JsonObject
             {
@@ -469,16 +452,14 @@ public static partial class PlatformBillingPartnersEndpoints
         Guid invoiceId,
         CancellationToken ct)
     {
-        await using var findCompany = new NpgsqlCommand("select company_id from invoice where id = $1", conn, tx);
-        findCompany.Parameters.AddWithValue(invoiceId);
-        var companyId = await findCompany.ExecuteScalarAsync(ct) as string;
+        var findCompany = conn.Sql("select company_id from invoice where id = $1", tx);
+        var companyId = await findCompany.ExecuteScalarAsync([invoiceId], ct) as string;
         if (companyId is null)
             throw ProblemException.NotFound("Fatura não encontrada.");
 
         // Lock subscription before invoice to keep consistent lock ordering
-        await using var lockSub = new NpgsqlCommand("select 1 from subscription where company_id = $1 for update", conn, tx);
-        lockSub.Parameters.AddWithValue(companyId);
-        await lockSub.ExecuteScalarAsync(ct);
+        var lockSub = conn.Sql("select 1 from subscription where company_id = $1 for update", tx);
+        await lockSub.ExecuteScalarAsync([companyId], ct);
         return companyId;
     }
 
@@ -537,16 +518,15 @@ public static partial class PlatformBillingPartnersEndpoints
             }
 
             var whereSql = where.Count > 0 ? "where " + string.Join(" and ", where) : string.Empty;
-            await using var cnt = new NpgsqlCommand($"select count(*) from platform_partner p {whereSql}", conn);
-            foreach (var a in args) cnt.Parameters.AddWithValue(a);
-            var totalCount = (long)(await cnt.ExecuteScalarAsync(tok) ?? 0L);
+            var cnt = conn.Sql($"select count(*) from platform_partner p {whereSql}");
+            var totalCount = (long)(await cnt.ExecuteScalarAsync([.. args], tok) ?? 0L);
 
             args.Add(page.Size);
             var lim = args.Count;
             args.Add(page.Offset);
             var off = args.Count;
 
-            await using var cmd = new NpgsqlCommand($"""
+            var cmd = conn.Sql($"""
                 select p.id, p.kind, p.name, p.document, p.email, p.phone, p.referral_code,
                        p.commission_percent, p.commission_months, p.pix_key, p.status, p.notes, p.created_at,
                        (select count(*) from subscription s where s.partner_id = p.id),
@@ -556,11 +536,10 @@ public static partial class PlatformBillingPartnersEndpoints
                 {whereSql}
                 order by p.name, p.id
                 limit ${lim} offset ${off}
-                """, conn);
-            foreach (var a in args) cmd.Parameters.AddWithValue(a);
+                """);
 
             var arr = new JsonArray();
-            await using var r = await cmd.ExecuteReaderAsync(tok);
+            await using var r = await cmd.ExecuteReaderAsync([.. args], cancellationToken: tok);
             while (await r.ReadAsync(tok))
                 arr.Add((JsonNode)ReadPartnerView(r));
             return (arr, totalCount);
@@ -577,14 +556,13 @@ public static partial class PlatformBillingPartnersEndpoints
         {
             var view = await LoadPartnerViewAsync(conn, id, tok);
             var accounts = new JsonArray();
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, email, name, role, status, partner_id, totp_enabled_at, last_login_at, created_at
                 from platform_account
                 where partner_id = $1
                 order by name
-                """, conn);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(tok);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([id], cancellationToken: tok);
             while (await r.ReadAsync(tok))
                 accounts.Add((JsonNode)PlatformShared.ReadAccountView(r));
 
@@ -609,27 +587,28 @@ public static partial class PlatformBillingPartnersEndpoints
                 ? await GenerateReferralCodeAsync(conn, tx, input.Name, tok)
                 : await EnsureReferralFreeAsync(conn, tx, input.ReferralCode, id, tok);
 
-            await using var ins = new NpgsqlCommand("""
+            var ins = conn.Sql("""
                 insert into platform_partner (
                     id, kind, name, document, email, phone, referral_code,
                     commission_percent, commission_months, pix_key, status, notes, created_at, created_by)
                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-                """, conn, tx);
-            ins.Parameters.AddWithValue(id);
-            ins.Parameters.AddWithValue(input.Kind);
-            ins.Parameters.AddWithValue(input.Name);
-            ins.Parameters.AddWithValue((object?)input.Document ?? DBNull.Value);
-            ins.Parameters.AddWithValue((object?)input.Email ?? DBNull.Value);
-            ins.Parameters.AddWithValue((object?)input.Phone ?? DBNull.Value);
-            ins.Parameters.AddWithValue(code);
-            ins.Parameters.AddWithValue(input.CommissionPercent);
-            ins.Parameters.AddWithValue(input.CommissionMonths.HasValue ? (object)input.CommissionMonths.Value : DBNull.Value);
-            ins.Parameters.AddWithValue((object?)input.PixKey ?? DBNull.Value);
-            ins.Parameters.AddWithValue(input.Status);
-            ins.Parameters.AddWithValue((object?)input.Notes ?? DBNull.Value);
-            ins.Parameters.AddWithValue(now);
-            ins.Parameters.AddWithValue(caller.AccountId);
-            await ins.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await ins.ExecuteAsync([
+                id,
+                input.Kind,
+                input.Name,
+                input.Document,
+                input.Email,
+                input.Phone,
+                code,
+                input.CommissionPercent,
+                input.CommissionMonths.HasValue ? (object)input.CommissionMonths.Value : DBNull.Value,
+                input.PixKey,
+                input.Status,
+                input.Notes,
+                now,
+                caller.AccountId
+            ], tok);
 
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "partner.created", "partner", id.ToString(), BuildPartnerAudit(input, code), now, tok);
             return await LoadPartnerViewInTxAsync(conn, tx, id, tok);
@@ -648,9 +627,8 @@ public static partial class PlatformBillingPartnersEndpoints
         var updated = await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var sel = new NpgsqlCommand("select referral_code from platform_partner where id = $1 for update", conn, tx);
-            sel.Parameters.AddWithValue(id);
-            var existingCode = await sel.ExecuteScalarAsync(tok) as string;
+            var sel = conn.Sql("select referral_code from platform_partner where id = $1 for update", tx);
+            var existingCode = await sel.ExecuteScalarAsync([id], tok) as string;
             if (existingCode is null)
                 throw ProblemException.NotFound("Parceiro não encontrado.");
 
@@ -658,26 +636,27 @@ public static partial class PlatformBillingPartnersEndpoints
                 ? existingCode
                 : await EnsureReferralFreeAsync(conn, tx, input.ReferralCode, id, tok);
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update platform_partner
                 set kind = $1, name = $2, document = $3, email = $4, phone = $5, referral_code = $6,
                     commission_percent = $7, commission_months = $8, pix_key = $9, status = $10, notes = $11, updated_at = $12
                 where id = $13
-                """, conn, tx);
-            upd.Parameters.AddWithValue(input.Kind);
-            upd.Parameters.AddWithValue(input.Name);
-            upd.Parameters.AddWithValue((object?)input.Document ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)input.Email ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)input.Phone ?? DBNull.Value);
-            upd.Parameters.AddWithValue(code);
-            upd.Parameters.AddWithValue(input.CommissionPercent);
-            upd.Parameters.AddWithValue(input.CommissionMonths.HasValue ? (object)input.CommissionMonths.Value : DBNull.Value);
-            upd.Parameters.AddWithValue((object?)input.PixKey ?? DBNull.Value);
-            upd.Parameters.AddWithValue(input.Status);
-            upd.Parameters.AddWithValue((object?)input.Notes ?? DBNull.Value);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(id);
-            await upd.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await upd.ExecuteAsync([
+                input.Kind,
+                input.Name,
+                input.Document,
+                input.Email,
+                input.Phone,
+                code,
+                input.CommissionPercent,
+                input.CommissionMonths.HasValue ? (object)input.CommissionMonths.Value : DBNull.Value,
+                input.PixKey,
+                input.Status,
+                input.Notes,
+                now,
+                id
+            ], tok);
 
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "partner.updated", "partner", id.ToString(), BuildPartnerAudit(input, code), now, tok);
             return await LoadPartnerViewInTxAsync(conn, tx, id, tok);
@@ -739,39 +718,31 @@ public static partial class PlatformBillingPartnersEndpoints
         var created = await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var lockPartner = new NpgsqlCommand("select 1 from platform_partner where id = $1 for update", conn, tx);
-            lockPartner.Parameters.AddWithValue(id);
-            if (await lockPartner.ExecuteScalarAsync(tok) is null)
+            var lockPartner = conn.Sql("select 1 from platform_partner where id = $1 for update", tx);
+            if (await lockPartner.ExecuteScalarAsync([id], tok) is null)
                 throw ProblemException.NotFound("Parceiro não encontrado.");
 
-            await using var balCmd = new NpgsqlCommand(
-                "select coalesce(sum(amount), 0) from partner_commission where partner_id = $1 and payout_id is null",
-                conn, tx);
-            balCmd.Parameters.AddWithValue(id);
-            var balance = Convert.ToDecimal(await balCmd.ExecuteScalarAsync(tok) ?? 0m, CultureInfo.InvariantCulture);
+            var balCmd = conn.Sql("select coalesce(sum(amount), 0) from partner_commission where partner_id = $1 and payout_id is null", tx);
+            var balance = Convert.ToDecimal(await balCmd.ExecuteScalarAsync([id], tok) ?? 0m, CultureInfo.InvariantCulture);
             if (balance <= 0m)
                 throw ProblemException.Conflict("nothing_to_pay", "O parceiro não tem saldo de comissões a pagar.");
 
-            await using var ins = new NpgsqlCommand("""
+            var ins = conn.Sql("""
                 insert into partner_payout (id, partner_id, amount, paid_at, method, reference, account_id, created_at)
                 values ($1, $2, $3, $4, $5, $6, $7, $8)
-                """, conn, tx);
-            ins.Parameters.AddWithValue(payoutId);
-            ins.Parameters.AddWithValue(id);
-            ins.Parameters.AddWithValue(balance);
-            ins.Parameters.AddWithValue(paidAt);
-            ins.Parameters.AddWithValue(trimmedMethod);
-            ins.Parameters.AddWithValue((object?)trimmedRef ?? DBNull.Value);
-            ins.Parameters.AddWithValue(caller.AccountId);
-            ins.Parameters.AddWithValue(now);
-            await ins.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await ins.ExecuteAsync([
+                payoutId,
+                id,
+                balance,
+                paidAt,
+                trimmedMethod,
+                trimmedRef,
+                caller.AccountId,
+                now
+            ], tok);
 
-            await using var settleComm = new NpgsqlCommand(
-                "update partner_commission set payout_id = $1 where partner_id = $2 and payout_id is null",
-                conn, tx);
-            settleComm.Parameters.AddWithValue(payoutId);
-            settleComm.Parameters.AddWithValue(id);
-            await settleComm.ExecuteNonQueryAsync(tok);
+            await conn.Sql("update partner_commission set payout_id = $1 where partner_id = $2 and payout_id is null", tx).ExecuteAsync([payoutId, id], tok);
 
             var auditData = new JsonObject
             {
@@ -781,15 +752,14 @@ public static partial class PlatformBillingPartnersEndpoints
             };
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "partner.payout", "partner", id.ToString(), auditData, now, tok);
 
-            await using var sel = new NpgsqlCommand("""
+            var sel = conn.Sql("""
                 select o.id, o.amount, o.paid_at, o.method, o.reference, o.created_at,
                        (select count(*) from partner_commission c where c.payout_id = o.id), a.name
                 from partner_payout o
                 left join platform_account a on a.id = o.account_id
                 where o.id = $1
-                """, conn, tx);
-            sel.Parameters.AddWithValue(payoutId);
-            await using var r = await sel.ExecuteReaderAsync(tok);
+                """, tx);
+            await using var r = await sel.ExecuteReaderAsync([payoutId], cancellationToken: tok);
             await r.ReadAsync(tok);
             return ReadPayoutView(r);
         }, ct);
@@ -911,12 +881,8 @@ public static partial class PlatformBillingPartnersEndpoints
         Guid excludeId,
         CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand(
-            "select exists (select 1 from platform_partner where referral_code = $1 and id <> $2)",
-            conn, tx);
-        cmd.Parameters.AddWithValue(code);
-        cmd.Parameters.AddWithValue(excludeId);
-        if ((bool)(await cmd.ExecuteScalarAsync(ct) ?? false))
+        var cmd = conn.Sql("select exists (select 1 from platform_partner where referral_code = $1 and id <> $2)", tx);
+        if ((bool)(await cmd.ExecuteScalarAsync([code, excludeId], ct) ?? false))
             throw ProblemException.Conflict("referral_code_taken", "Código de indicação já usado por outro parceiro.");
         return code;
     }
@@ -940,9 +906,8 @@ public static partial class PlatformBillingPartnersEndpoints
         for (var i = 0; i < 20; i++)
         {
             var code = $"{word}-{RandomNumberGenerator.GetInt32(10_000):0000}";
-            await using var cmd = new NpgsqlCommand("select exists (select 1 from platform_partner where referral_code = $1)", conn, tx);
-            cmd.Parameters.AddWithValue(code);
-            if (!(bool)(await cmd.ExecuteScalarAsync(ct) ?? false))
+            var cmd = conn.Sql("select exists (select 1 from platform_partner where referral_code = $1)", tx);
+            if (!(bool)(await cmd.ExecuteScalarAsync([code], ct) ?? false))
                 return code;
         }
         throw ProblemException.Conflict("referral_code_taken", "Não foi possível gerar um código livre: informe um.");
@@ -952,9 +917,8 @@ public static partial class PlatformBillingPartnersEndpoints
     {
         var exists = await db.ReadGlobalAsync(async (conn, tok) =>
         {
-            await using var cmd = new NpgsqlCommand("select exists (select 1 from platform_partner where id = $1)", conn);
-            cmd.Parameters.AddWithValue(partnerId);
-            return (bool)(await cmd.ExecuteScalarAsync(tok) ?? false);
+            var cmd = conn.Sql("select exists (select 1 from platform_partner where id = $1)");
+            return (bool)(await cmd.ExecuteScalarAsync([partnerId], tok) ?? false);
         }, ct);
         if (!exists)
             throw ProblemException.NotFound("Parceiro não encontrado.");
@@ -962,7 +926,7 @@ public static partial class PlatformBillingPartnersEndpoints
 
     private static async Task<JsonObject> LoadPartnerViewAsync(NpgsqlConnection conn, Guid partnerId, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select p.id, p.kind, p.name, p.document, p.email, p.phone, p.referral_code,
                    p.commission_percent, p.commission_months, p.pix_key, p.status, p.notes, p.created_at,
                    (select count(*) from subscription s where s.partner_id = p.id),
@@ -970,9 +934,8 @@ public static partial class PlatformBillingPartnersEndpoints
                    (select coalesce(sum(c.amount), 0) from partner_commission c where c.partner_id = p.id)
             from platform_partner p
             where p.id = $1
-            """, conn);
-        cmd.Parameters.AddWithValue(partnerId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+            """);
+        await using var r = await cmd.ExecuteReaderAsync([partnerId], cancellationToken: ct);
         if (!await r.ReadAsync(ct))
             throw ProblemException.NotFound("Parceiro não encontrado.");
         return ReadPartnerView(r);
@@ -980,7 +943,7 @@ public static partial class PlatformBillingPartnersEndpoints
 
     private static async Task<JsonObject> LoadPartnerViewInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid partnerId, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select p.id, p.kind, p.name, p.document, p.email, p.phone, p.referral_code,
                    p.commission_percent, p.commission_months, p.pix_key, p.status, p.notes, p.created_at,
                    (select count(*) from subscription s where s.partner_id = p.id),
@@ -988,15 +951,14 @@ public static partial class PlatformBillingPartnersEndpoints
                    (select coalesce(sum(c.amount), 0) from partner_commission c where c.partner_id = p.id)
             from platform_partner p
             where p.id = $1
-            """, conn, tx);
-        cmd.Parameters.AddWithValue(partnerId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+            """, tx);
+        await using var r = await cmd.ExecuteReaderAsync([partnerId], cancellationToken: ct);
         if (!await r.ReadAsync(ct))
             throw ProblemException.NotFound("Parceiro não encontrado.");
         return ReadPartnerView(r);
     }
 
-    private static JsonObject ReadPartnerView(NpgsqlDataReader r) => new()
+    private static JsonObject ReadPartnerView(DbDataReader r) => new()
     {
         ["id"] = r.GetGuid(0).ToString(),
         ["kind"] = r.GetString(1),
@@ -1021,11 +983,10 @@ public static partial class PlatformBillingPartnersEndpoints
         var page = PageRequest.Parse(ctx.Request.Query);
         var (items, total) = await db.ReadGlobalAsync(async (conn, tok) =>
         {
-            await using var cnt = new NpgsqlCommand("select count(*) from subscription where partner_id = $1", conn);
-            cnt.Parameters.AddWithValue(partnerId);
-            var totalCount = (long)(await cnt.ExecuteScalarAsync(tok) ?? 0L);
+            var cnt = conn.Sql("select count(*) from subscription where partner_id = $1");
+            var totalCount = (long)(await cnt.ExecuteScalarAsync([partnerId], tok) ?? 0L);
 
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select c.id, c.trade_name, c.status, p.name, s.status, s.partner_since, c.created_at,
                        (select coalesce(sum(pc.amount), 0) from partner_commission pc where pc.partner_id = $1 and pc.company_id = c.id)
                 from subscription s
@@ -1034,13 +995,10 @@ public static partial class PlatformBillingPartnersEndpoints
                 where s.partner_id = $1
                 order by s.partner_since is null, s.partner_since desc, c.id
                 limit $2 offset $3
-                """, conn);
-            cmd.Parameters.AddWithValue(partnerId);
-            cmd.Parameters.AddWithValue(page.Size);
-            cmd.Parameters.AddWithValue(page.Offset);
+                """);
 
             var arr = new JsonArray();
-            await using var r = await cmd.ExecuteReaderAsync(tok);
+            await using var r = await cmd.ExecuteReaderAsync([partnerId, page.Size, page.Offset], cancellationToken: tok);
             while (await r.ReadAsync(tok))
             {
                 var cid = r.GetString(0);
@@ -1072,11 +1030,10 @@ public static partial class PlatformBillingPartnersEndpoints
         var (items, total) = await db.ReadGlobalAsync(async (conn, tok) =>
         {
             var unpaidSql = unpaidOnly ? " and c.payout_id is null" : string.Empty;
-            await using var cnt = new NpgsqlCommand($"select count(*) from partner_commission c where c.partner_id = $1{unpaidSql}", conn);
-            cnt.Parameters.AddWithValue(partnerId);
-            var totalCount = (long)(await cnt.ExecuteScalarAsync(tok) ?? 0L);
+            var cnt = conn.Sql($"select count(*) from partner_commission c where c.partner_id = $1{unpaidSql}");
+            var totalCount = (long)(await cnt.ExecuteScalarAsync([partnerId], tok) ?? 0L);
 
-            await using var cmd = new NpgsqlCommand($"""
+            var cmd = conn.Sql($"""
                 select c.id, c.company_id, c.company_name, c.invoice_id, i.number, i.period_start,
                        c.base, c.percent, c.amount, c.payout_id, c.created_at
                 from partner_commission c
@@ -1084,13 +1041,10 @@ public static partial class PlatformBillingPartnersEndpoints
                 where c.partner_id = $1{unpaidSql}
                 order by c.created_at desc, c.id
                 limit $2 offset $3
-                """, conn);
-            cmd.Parameters.AddWithValue(partnerId);
-            cmd.Parameters.AddWithValue(page.Size);
-            cmd.Parameters.AddWithValue(page.Offset);
+                """);
 
             var arr = new JsonArray();
-            await using var r = await cmd.ExecuteReaderAsync(tok);
+            await using var r = await cmd.ExecuteReaderAsync([partnerId, page.Size, page.Offset], cancellationToken: tok);
             while (await r.ReadAsync(tok))
             {
                 arr.Add((JsonNode)new JsonObject
@@ -1120,11 +1074,10 @@ public static partial class PlatformBillingPartnersEndpoints
         var page = PageRequest.Parse(ctx.Request.Query);
         var (items, total) = await db.ReadGlobalAsync(async (conn, tok) =>
         {
-            await using var cnt = new NpgsqlCommand("select count(*) from partner_payout where partner_id = $1", conn);
-            cnt.Parameters.AddWithValue(partnerId);
-            var totalCount = (long)(await cnt.ExecuteScalarAsync(tok) ?? 0L);
+            var cnt = conn.Sql("select count(*) from partner_payout where partner_id = $1");
+            var totalCount = (long)(await cnt.ExecuteScalarAsync([partnerId], tok) ?? 0L);
 
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select o.id, o.amount, o.paid_at, o.method, o.reference, o.created_at,
                        (select count(*) from partner_commission c where c.payout_id = o.id), a.name
                 from partner_payout o
@@ -1132,13 +1085,10 @@ public static partial class PlatformBillingPartnersEndpoints
                 where o.partner_id = $1
                 order by o.paid_at desc, o.created_at desc
                 limit $2 offset $3
-                """, conn);
-            cmd.Parameters.AddWithValue(partnerId);
-            cmd.Parameters.AddWithValue(page.Size);
-            cmd.Parameters.AddWithValue(page.Offset);
+                """);
 
             var arr = new JsonArray();
-            await using var r = await cmd.ExecuteReaderAsync(tok);
+            await using var r = await cmd.ExecuteReaderAsync([partnerId, page.Size, page.Offset], cancellationToken: tok);
             while (await r.ReadAsync(tok))
                 arr.Add((JsonNode)ReadPayoutView(r));
             return (arr, totalCount);
@@ -1148,7 +1098,7 @@ public static partial class PlatformBillingPartnersEndpoints
         return PlatformShared.JsonOk(items);
     }
 
-    private static JsonObject ReadPayoutView(NpgsqlDataReader r) => new()
+    private static JsonObject ReadPayoutView(DbDataReader r) => new()
     {
         ["id"] = r.GetGuid(0).ToString(),
         ["amount"] = PlatformShared.FormatMoney(r.GetDecimal(1)),
@@ -1163,7 +1113,7 @@ public static partial class PlatformBillingPartnersEndpoints
 
 internal static class PlatformBillingLogic
 {
-    public static JsonObject ReadInvoiceView(NpgsqlDataReader r)
+    public static JsonObject ReadInvoiceView(DbDataReader r)
     {
         var status = r.GetString(14);
         var total = r.GetDecimal(11);
@@ -1213,14 +1163,13 @@ internal static class PlatformBillingLogic
 
         var ids = invoices.Select(x => x.Id).ToArray();
         var latest = new Dictionary<Guid, JsonObject>();
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select invoice_id, id, status, number, environment
             from platform_fiscal_document
             where invoice_id = any($1)
             order by created_at asc
-            """, conn);
-        cmd.Parameters.AddWithValue(ids);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+            """);
+        await using var r = await cmd.ExecuteReaderAsync([ids], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             latest[r.GetGuid(0)] = new JsonObject
@@ -1241,7 +1190,7 @@ internal static class PlatformBillingLogic
 
     public static async Task<JsonArray> LoadCompanyInvoicesAsync(NpgsqlConnection conn, string companyId, int limit, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select i.id, i.number, i.company_id, i.company_name, i.plan_id, coalesce(p.name, ''),
                    i.period_start, i.period_end, i.amount, i.discount, i.credit_applied, i.total,
                    i.refunded, i.paid_amount, i.status, i.due_at, i.paid_at, i.payment_method,
@@ -1251,12 +1200,10 @@ internal static class PlatformBillingLogic
             where i.company_id = $1 and i.status <> 'void'
             order by i.period_start desc, i.number desc
             limit $2
-            """, conn);
-        cmd.Parameters.AddWithValue(companyId);
-        cmd.Parameters.AddWithValue(limit);
+            """);
 
         var list = new List<(Guid Id, JsonObject View)>();
-        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        await using (var r = await cmd.ExecuteReaderAsync([companyId, limit], cancellationToken: ct))
         {
             while (await r.ReadAsync(ct))
                 list.Add((r.GetGuid(0), ReadInvoiceView(r)));
@@ -1271,18 +1218,17 @@ internal static class PlatformBillingLogic
     public static async Task<JsonObject> LoadInvoiceDetailAsync(NpgsqlConnection conn, Guid invoiceId, CancellationToken ct)
     {
         JsonObject? view = null;
-        await using (var cmd = new NpgsqlCommand("""
-            select i.id, i.number, i.company_id, i.company_name, i.plan_id, coalesce(p.name, ''),
-                   i.period_start, i.period_end, i.amount, i.discount, i.credit_applied, i.total,
-                   i.refunded, i.paid_amount, i.status, i.due_at, i.paid_at, i.payment_method,
-                   i.mp_payment_id, i.note, i.created_at
-            from invoice i
-            left join plan p on p.id = i.plan_id
-            where i.id = $1
-            """, conn))
         {
-            cmd.Parameters.AddWithValue(invoiceId);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = conn.Sql("""
+                select i.id, i.number, i.company_id, i.company_name, i.plan_id, coalesce(p.name, ''),
+                       i.period_start, i.period_end, i.amount, i.discount, i.credit_applied, i.total,
+                       i.refunded, i.paid_amount, i.status, i.due_at, i.paid_at, i.payment_method,
+                       i.mp_payment_id, i.note, i.created_at
+                from invoice i
+                left join plan p on p.id = i.plan_id
+                where i.id = $1
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([invoiceId], cancellationToken: ct);
             if (await r.ReadAsync(ct))
                 view = ReadInvoiceView(r);
         }
@@ -1293,16 +1239,15 @@ internal static class PlatformBillingLogic
         await AttachNfseSummariesAsync(conn, [(invoiceId, view)], ct);
 
         var refunds = new JsonArray();
-        await using (var refCmd = new NpgsqlCommand("""
-            select r.id, r.amount, r.reason, r.mp_refund_id, a.name, r.created_at
-            from invoice_refund r
-            left join platform_account a on a.id = r.account_id
-            where r.invoice_id = $1
-            order by r.created_at, r.id
-            """, conn))
         {
-            refCmd.Parameters.AddWithValue(invoiceId);
-            await using var r = await refCmd.ExecuteReaderAsync(ct);
+            var refCmd = conn.Sql("""
+                select r.id, r.amount, r.reason, r.mp_refund_id, a.name, r.created_at
+                from invoice_refund r
+                left join platform_account a on a.id = r.account_id
+                where r.invoice_id = $1
+                order by r.created_at, r.id
+                """);
+            await using var r = await refCmd.ExecuteReaderAsync([invoiceId], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 refunds.Add((JsonNode)new JsonObject
@@ -1334,15 +1279,14 @@ internal static class PlatformBillingLogic
         decimal? discountPercent;
         DateTimeOffset createdAt;
 
-        await using (var cmd = new NpgsqlCommand("""
-            select plan_id, next_plan_id, status, trial_ends_at, period_start, period_end,
-                   last_paid_at, discount_percent, discount_until, created_at
-            from subscription
-            where tenant_id = public.core_tenant($1)
-            """, conn))
         {
-            cmd.Parameters.AddWithValue(companyId);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = conn.Sql("""
+                select plan_id, next_plan_id, status, trial_ends_at, period_start, period_end,
+                       last_paid_at, discount_percent, discount_until, created_at
+                from subscription
+                where tenant_id = (select tenant_id from public.company where id = $1 and deleted_at is null)
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([companyId], cancellationToken: ct);
             if (!await r.ReadAsync(ct))
                 return null;
             planId = r.GetGuid(0);
@@ -1363,19 +1307,19 @@ internal static class PlatformBillingLogic
         long usersCount, storesCount, fiscalCount;
         decimal credit;
         var monthStart = PlatformShared.SaoPauloMonthStart(PlatformShared.SaoPauloLocal(now).Year, PlatformShared.SaoPauloLocal(now).Month);
-        await using (var uCmd = new NpgsqlCommand("""
-            select
-                public.core_used_seats(public.core_tenant($1), $2),
-                (select count(*) from active_store where tenant_id = public.core_tenant($1) and deleted_at is null),
-                (select count(*) from fiscal_document where tenant_id = public.core_tenant($1) and created_at >= $3)
-                + (select count(*) from fiscal_event where tenant_id = public.core_tenant($1) and created_at >= $3),
-                (select coalesce(sum(amount), 0) from company_credit where company_id = $1)
-            """, conn))
         {
-            uCmd.Parameters.AddWithValue(companyId);
-            uCmd.Parameters.AddWithValue(now);
-            uCmd.Parameters.AddWithValue(monthStart);
-            await using var r = await uCmd.ExecuteReaderAsync(ct);
+            var uCmd = conn.Sql("""
+                select
+                    public.core_used_seats(public.core_tenant($1), $2),
+                    (select count(*) from active_store where tenant_id = (select tenant_id from public.company where id = $1 and deleted_at is null)
+                      and deleted_at is null),
+                    (select count(*) from fiscal_document where tenant_id = (select tenant_id from public.company where id = $1 and deleted_at is null)
+                      and created_at >= $3)
+                    + (select count(*) from fiscal_event where tenant_id = (select tenant_id from public.company where id = $1 and deleted_at is null)
+                      and created_at >= $3),
+                    (select coalesce(sum(amount), 0) from company_credit where company_id = $1)
+                """);
+            await using var r = await uCmd.ExecuteReaderAsync([companyId, now, monthStart], cancellationToken: ct);
             await r.ReadAsync(ct);
             usersCount = r.GetInt64(0);
             storesCount = r.GetInt64(1);
@@ -1384,20 +1328,19 @@ internal static class PlatformBillingLogic
         }
 
         JsonObject? openInvoice = null;
-        await using (var oCmd = new NpgsqlCommand("""
-            select i.id, i.number, i.company_id, i.company_name, i.plan_id, coalesce(p.name, ''),
-                   i.period_start, i.period_end, i.amount, i.discount, i.credit_applied, i.total,
-                   i.refunded, i.paid_amount, i.status, i.due_at, i.paid_at, i.payment_method,
-                   i.mp_payment_id, i.note, i.created_at
-            from invoice i
-            left join plan p on p.id = i.plan_id
-            where i.company_id = $1 and i.status = 'open' and not i.annual_seat
-            order by i.due_at asc, i.number asc
-            limit 1
-            """, conn))
         {
-            oCmd.Parameters.AddWithValue(companyId);
-            await using var r = await oCmd.ExecuteReaderAsync(ct);
+            var oCmd = conn.Sql("""
+                select i.id, i.number, i.company_id, i.company_name, i.plan_id, coalesce(p.name, ''),
+                       i.period_start, i.period_end, i.amount, i.discount, i.credit_applied, i.total,
+                       i.refunded, i.paid_amount, i.status, i.due_at, i.paid_at, i.payment_method,
+                       i.mp_payment_id, i.note, i.created_at
+                from invoice i
+                left join plan p on p.id = i.plan_id
+                where i.company_id = $1 and i.status = 'open' and not i.annual_seat
+                order by i.due_at asc, i.number asc
+                limit 1
+                """);
+            await using var r = await oCmd.ExecuteReaderAsync([companyId], cancellationToken: ct);
             if (await r.ReadAsync(ct))
                 openInvoice = ReadInvoiceView(r);
         }
@@ -1428,14 +1371,13 @@ internal static class PlatformBillingLogic
 
     private static async Task<JsonObject?> LoadPlanJsonAsync(NpgsqlConnection conn, Guid planId, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select id, code, name, description, price, max_users, max_stores, max_fiscal_documents,
                    active, public, is_default, sort_order
             from plan
             where id = $1
-            """, conn);
-        cmd.Parameters.AddWithValue(planId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+            """);
+        await using var r = await cmd.ExecuteReaderAsync([planId], cancellationToken: ct);
         if (!await r.ReadAsync(ct))
             return null;
 
@@ -1469,15 +1411,14 @@ internal static class PlatformBillingLogic
         decimal? discountPercent;
         DateTimeOffset? discountUntil;
 
-        await using (var subCmd = new NpgsqlCommand("""
-            select coalesce(s.next_plan_id, s.plan_id), p.price, s.discount_percent, s.discount_until
-            from subscription s
-            join plan p on p.id = coalesce(s.next_plan_id, s.plan_id)
-            where s.company_id = $1
-            """, conn, tx))
         {
-            subCmd.Parameters.AddWithValue(companyId);
-            await using var r = await subCmd.ExecuteReaderAsync(ct);
+            var subCmd = conn.Sql("""
+                select coalesce(s.next_plan_id, s.plan_id), p.price, s.discount_percent, s.discount_until
+                from subscription s
+                join plan p on p.id = coalesce(s.next_plan_id, s.plan_id)
+                where s.company_id = $1
+                """, tx);
+            await using var r = await subCmd.ExecuteReaderAsync([companyId], cancellationToken: ct);
             if (!await r.ReadAsync(ct))
                 return;
             effectivePlanId = r.GetGuid(0);
@@ -1487,16 +1428,15 @@ internal static class PlatformBillingLogic
         }
 
         var openInvoices = new List<(Guid Id, DateTimeOffset PeriodStart, decimal OldTotal)>();
-        await using (var oCmd = new NpgsqlCommand("""
-            select id, period_start, total
-            from invoice
-            where company_id = $1 and status = 'open' and not annual_seat
-            order by period_start asc, number asc
-            for update
-            """, conn, tx))
         {
-            oCmd.Parameters.AddWithValue(companyId);
-            await using var r = await oCmd.ExecuteReaderAsync(ct);
+            var oCmd = conn.Sql("""
+                select id, period_start, total
+                from invoice
+                where company_id = $1 and status = 'open' and not annual_seat
+                order by period_start asc, number asc
+                for update
+                """, tx);
+            await using var r = await oCmd.ExecuteReaderAsync([companyId], cancellationToken: ct);
             while (await r.ReadAsync(ct))
                 openInvoices.Add((r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1), r.GetDecimal(2)));
         }
@@ -1507,19 +1447,12 @@ internal static class PlatformBillingLogic
             if (discountPercent is { } pct && (!discountUntil.HasValue || periodStart < discountUntil.Value))
                 discount = PlatformShared.Round2(planPrice * pct / 100m);
 
-            await using (var delCred = new NpgsqlCommand("delete from company_credit where invoice_id = $1", conn, tx))
-            {
-                delCred.Parameters.AddWithValue(invId);
-                await delCred.ExecuteNonQueryAsync(ct);
-            }
+            await conn.Sql("delete from company_credit where invoice_id = $1", tx).ExecuteAsync([invId], ct);
 
             decimal balance;
-            await using (var balCmd = new NpgsqlCommand(
-                "select coalesce(sum(amount), 0) from company_credit where company_id = $1",
-                conn, tx))
             {
-                balCmd.Parameters.AddWithValue(companyId);
-                balance = Convert.ToDecimal(await balCmd.ExecuteScalarAsync(ct) ?? 0m, CultureInfo.InvariantCulture);
+                var balCmd = conn.Sql("select coalesce(sum(amount), 0) from company_credit where company_id = $1", tx);
+                balance = Convert.ToDecimal(await balCmd.ExecuteScalarAsync([companyId], ct) ?? 0m, CultureInfo.InvariantCulture);
             }
 
             var rest = planPrice - discount;
@@ -1527,35 +1460,23 @@ internal static class PlatformBillingLogic
             if (balance > 0m)
             {
                 creditApplied = Math.Min(balance, rest);
-                await using var insCred = new NpgsqlCommand("""
+                var insCred = conn.Sql("""
                     insert into company_credit (id, company_id, amount, invoice_id, reason, created_at)
                     values ($1, $2, $3, $4, 'Abatido na fatura', $5)
-                    """, conn, tx);
-                insCred.Parameters.AddWithValue(Guid.CreateVersion7());
-                insCred.Parameters.AddWithValue(companyId);
-                insCred.Parameters.AddWithValue(-creditApplied);
-                insCred.Parameters.AddWithValue(invId);
-                insCred.Parameters.AddWithValue(now);
-                await insCred.ExecuteNonQueryAsync(ct);
+                    """, tx);
+                await insCred.ExecuteAsync([Guid.CreateVersion7(), companyId, -creditApplied, invId, now], ct);
             }
 
             var nextTotal = rest - creditApplied;
             var clearPending = nextTotal != oldTotal;
-            await using (var updInv = new NpgsqlCommand($"""
-                update invoice
-                set plan_id = $1, amount = $2, discount = $3, credit_applied = $4, total = $5,
-                    {(clearPending ? "pending_payment_id = null, " : "")}updated_at = $6
-                where id = $7
-                """, conn, tx))
             {
-                updInv.Parameters.AddWithValue(effectivePlanId);
-                updInv.Parameters.AddWithValue(planPrice);
-                updInv.Parameters.AddWithValue(discount);
-                updInv.Parameters.AddWithValue(creditApplied);
-                updInv.Parameters.AddWithValue(nextTotal);
-                updInv.Parameters.AddWithValue(now);
-                updInv.Parameters.AddWithValue(invId);
-                await updInv.ExecuteNonQueryAsync(ct);
+                var updInv = conn.Sql($"""
+                    update invoice
+                    set plan_id = $1, amount = $2, discount = $3, credit_applied = $4, total = $5,
+                        {(clearPending ? "pending_payment_id = null, " : "")}updated_at = $6
+                    where id = $7
+                    """, tx);
+                await updInv.ExecuteAsync([effectivePlanId, planPrice, discount, creditApplied, nextTotal, now, invId], ct);
             }
 
             if (nextTotal == 0m)
@@ -1573,12 +1494,9 @@ internal static class PlatformBillingLogic
         CancellationToken ct)
     {
         var openIds = new List<Guid>();
-        await using (var cmd = new NpgsqlCommand(
-            "select id from invoice where company_id = $1 and status = 'open' and not annual_seat for update",
-            conn, tx))
         {
-            cmd.Parameters.AddWithValue(companyId);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = conn.Sql("select id from invoice where company_id = $1 and status = 'open' and not annual_seat for update", tx);
+            await using var r = await cmd.ExecuteReaderAsync([companyId], cancellationToken: ct);
             while (await r.ReadAsync(ct))
                 openIds.Add(r.GetGuid(0));
         }
@@ -1587,21 +1505,15 @@ internal static class PlatformBillingLogic
             return;
 
         var idArray = openIds.ToArray();
-        await using (var delCred = new NpgsqlCommand("delete from company_credit where invoice_id = any($1)", conn, tx))
-        {
-            delCred.Parameters.AddWithValue(idArray);
-            await delCred.ExecuteNonQueryAsync(ct);
-        }
+        await conn.Sql("delete from company_credit where invoice_id = any($1)", tx).ExecuteAsync([idArray], ct);
 
-        await using (var upd = new NpgsqlCommand("""
-            update invoice
-            set status = 'void', pending_payment_id = null, updated_at = $1
-            where id = any($2)
-            """, conn, tx))
         {
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(idArray);
-            await upd.ExecuteNonQueryAsync(ct);
+            var upd = conn.Sql("""
+                update invoice
+                set status = 'void', pending_payment_id = null, updated_at = $1
+                where id = any($2)
+                """, tx);
+            await upd.ExecuteAsync([now, idArray], ct);
         }
     }
 
@@ -1618,14 +1530,13 @@ internal static class PlatformBillingLogic
         Guid? nextPlanId;
         DateTimeOffset? periodStart, periodEnd;
 
-        await using (var sel = new NpgsqlCommand("""
-            select status, plan_id, next_plan_id, period_start, period_end
-            from subscription
-            where company_id = $1
-            """, conn, tx))
         {
-            sel.Parameters.AddWithValue(companyId);
-            await using var r = await sel.ExecuteReaderAsync(ct);
+            var sel = conn.Sql("""
+                select status, plan_id, next_plan_id, period_start, period_end
+                from subscription
+                where company_id = $1
+                """, tx);
+            await using var r = await sel.ExecuteReaderAsync([companyId], cancellationToken: ct);
             if (!await r.ReadAsync(ct))
                 return;
             status = r.GetString(0);
@@ -1639,20 +1550,21 @@ internal static class PlatformBillingLogic
             return;
 
         var dirty = false;
-        await using (var paidCmd = new NpgsqlCommand("""
-            select period_start, period_end, plan_id
-            from invoice
-            where company_id = $1
-              and status = 'paid' and not annual_seat
-              and period_start <= $2
-              and ($3::timestamptz is null or period_end > $3)
-            order by period_start asc
-            """, conn, tx))
         {
-            paidCmd.Parameters.AddWithValue(companyId);
-            paidCmd.Parameters.AddWithValue(now);
-            paidCmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = (object?)periodEnd ?? DBNull.Value });
-            await using var r = await paidCmd.ExecuteReaderAsync(ct);
+            var paidCmd = conn.Sql("""
+                select period_start, period_end, plan_id
+                from invoice
+                where company_id = $1
+                  and status = 'paid' and not annual_seat
+                  and period_start <= $2
+                  and ($3::timestamptz is null or period_end > $3)
+                order by period_start asc
+                """, tx);
+            await using var r = await paidCmd.ExecuteReaderAsync([
+                companyId,
+                now,
+                PgSql.Typed(NpgsqlDbType.TimestampTz, periodEnd)
+            ], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 periodStart = r.GetFieldValue<DateTimeOffset>(0);
@@ -1665,12 +1577,9 @@ internal static class PlatformBillingLogic
         }
 
         DateTimeOffset? minDue = null;
-        await using (var dueCmd = new NpgsqlCommand(
-            "select min(due_at) from invoice where company_id = $1 and status = 'open' and not annual_seat",
-            conn, tx))
         {
-            dueCmd.Parameters.AddWithValue(companyId);
-            var val = await dueCmd.ExecuteScalarAsync(ct);
+            var dueCmd = conn.Sql("select min(due_at) from invoice where company_id = $1 and status = 'open' and not annual_seat", tx);
+            var val = await dueCmd.ExecuteScalarAsync([companyId], ct);
             if (val is DateTimeOffset dto) minDue = dto;
             else if (val is DateTime dt) minDue = new DateTimeOffset(DateTime.SpecifyKind(dt, DateTimeKind.Utc));
         }
@@ -1688,19 +1597,20 @@ internal static class PlatformBillingLogic
 
         if (dirty)
         {
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update subscription
                 set status = $1, plan_id = $2, next_plan_id = $3, period_start = $4, period_end = $5, updated_at = $6
                 where company_id = $7
-                """, conn, tx);
-            upd.Parameters.AddWithValue(status);
-            upd.Parameters.AddWithValue(planId);
-            upd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)nextPlanId ?? DBNull.Value });
-            upd.Parameters.AddWithValue((object?)periodStart ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)periodEnd ?? DBNull.Value);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(companyId);
-            await upd.ExecuteNonQueryAsync(ct);
+                """, tx);
+            await upd.ExecuteAsync([
+                status,
+                planId,
+                PgSql.Typed(NpgsqlDbType.Uuid, nextPlanId),
+                periodStart,
+                periodEnd,
+                now,
+                companyId
+            ], ct);
         }
     }
 
@@ -1720,27 +1630,28 @@ internal static class PlatformBillingLogic
         long number;
         DateTimeOffset periodStart;
 
-        await using (var upd = new NpgsqlCommand("""
-            update invoice
-            set status = 'paid',
-                paid_at = $1,
-                payment_method = $2,
-                paid_amount = $3,
-                mp_payment_id = coalesce($4, mp_payment_id),
-                note = coalesce($5, note),
-                pending_payment_id = null,
-                updated_at = $1
-            where id = $6
-            returning company_id, company_name, number, period_start
-            """, conn, tx))
         {
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(method);
-            upd.Parameters.AddWithValue(paidAmount);
-            upd.Parameters.AddWithValue((object?)mpPaymentId ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)note ?? DBNull.Value);
-            upd.Parameters.AddWithValue(invoiceId);
-            await using var r = await upd.ExecuteReaderAsync(ct);
+            var upd = conn.Sql("""
+                update invoice
+                set status = 'paid',
+                    paid_at = $1,
+                    payment_method = $2,
+                    paid_amount = $3,
+                    mp_payment_id = coalesce($4, mp_payment_id),
+                    note = coalesce($5, note),
+                    pending_payment_id = null,
+                    updated_at = $1
+                where id = $6
+                returning company_id, company_name, number, period_start
+                """, tx);
+            await using var r = await upd.ExecuteReaderAsync([
+                now,
+                method,
+                paidAmount,
+                mpPaymentId,
+                note,
+                invoiceId
+            ], cancellationToken: ct);
             await r.ReadAsync(ct);
             companyId = r.GetString(0);
             companyName = r.GetString(1);
@@ -1750,27 +1661,21 @@ internal static class PlatformBillingLogic
 
         if (paidAmount > 0m)
         {
-            await using var updSub = new NpgsqlCommand(
-                "update subscription set last_paid_at = $1, updated_at = $1 where company_id = $2",
-                conn, tx);
-            updSub.Parameters.AddWithValue(now);
-            updSub.Parameters.AddWithValue(companyId);
-            await updSub.ExecuteNonQueryAsync(ct);
+            await conn.Sql("update subscription set last_paid_at = $1, updated_at = $1 where company_id = $2", tx).ExecuteAsync([now, companyId], ct);
 
             await EarnCommissionAsync(conn, tx, invoiceId, companyId, companyName, periodStart, paidAmount, now, ct);
         }
 
         // Notify owners via email_outbox
         var owners = new List<(string Email, string Name)>();
-        await using (var oCmd = new NpgsqlCommand("""
-            select u.email, u.name
-            from user_company uc
-            join custom_user u on u.id = uc.user_id
-            where uc.company_id = $1 and uc.status = 'active' and 'owner' = any(uc.roles)
-            """, conn, tx))
         {
-            oCmd.Parameters.AddWithValue(companyId);
-            await using var r = await oCmd.ExecuteReaderAsync(ct);
+            var oCmd = conn.Sql("""
+                select u.email, u.name
+                from user_company uc
+                join custom_user u on u.id = uc.user_id
+                where uc.company_id = $1 and uc.status = 'active' and 'owner' = any(uc.roles)
+                """, tx);
+            await using var r = await oCmd.ExecuteReaderAsync([companyId], cancellationToken: ct);
             while (await r.ReadAsync(ct))
                 owners.Add((r.GetString(0), r.GetString(1)));
         }
@@ -1807,16 +1712,15 @@ internal static class PlatformBillingLogic
         int? months;
         DateTimeOffset? since;
 
-        await using (var cmd = new NpgsqlCommand("""
-            select p.id, p.commission_percent, p.commission_months, s.partner_since
-            from subscription s
-            join platform_partner p on p.id = s.partner_id
-            where s.company_id = $1 and p.status = 'active'
-            limit 1
-            """, conn, tx))
         {
-            cmd.Parameters.AddWithValue(companyId);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = conn.Sql("""
+                select p.id, p.commission_percent, p.commission_months, s.partner_since
+                from subscription s
+                join platform_partner p on p.id = s.partner_id
+                where s.company_id = $1 and p.status = 'active'
+                limit 1
+                """, tx);
+            await using var r = await cmd.ExecuteReaderAsync([companyId], cancellationToken: ct);
             if (!await r.ReadAsync(ct))
                 return;
             partnerId = r.GetGuid(0);
@@ -1830,29 +1734,27 @@ internal static class PlatformBillingLogic
         if (!within || amount <= 0m)
             return;
 
-        await using (var chk = new NpgsqlCommand(
-            "select exists (select 1 from partner_commission where invoice_id = $1 and amount > 0)",
-            conn, tx))
         {
-            chk.Parameters.AddWithValue(invoiceId);
-            if ((bool)(await chk.ExecuteScalarAsync(ct) ?? false))
+            var chk = conn.Sql("select exists (select 1 from partner_commission where invoice_id = $1 and amount > 0)", tx);
+            if ((bool)(await chk.ExecuteScalarAsync([invoiceId], ct) ?? false))
                 return;
         }
 
-        await using var ins = new NpgsqlCommand("""
+        var ins = conn.Sql("""
             insert into partner_commission (id, partner_id, company_id, company_name, invoice_id, base, percent, amount, created_at)
             values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-            """, conn, tx);
-        ins.Parameters.AddWithValue(Guid.CreateVersion7());
-        ins.Parameters.AddWithValue(partnerId);
-        ins.Parameters.AddWithValue(companyId);
-        ins.Parameters.AddWithValue(companyName);
-        ins.Parameters.AddWithValue(invoiceId);
-        ins.Parameters.AddWithValue(PlatformShared.Round2(paid));
-        ins.Parameters.AddWithValue(pct);
-        ins.Parameters.AddWithValue(amount);
-        ins.Parameters.AddWithValue(now);
-        await ins.ExecuteNonQueryAsync(ct);
+            """, tx);
+        await ins.ExecuteAsync([
+            Guid.CreateVersion7(),
+            partnerId,
+            companyId,
+            companyName,
+            invoiceId,
+            PlatformShared.Round2(paid),
+            pct,
+            amount,
+            now
+        ], ct);
     }
 
     public static async Task TakeBackCommissionAsync(
@@ -1868,15 +1770,14 @@ internal static class PlatformBillingLogic
         decimal pct;
         string companyName;
 
-        await using (var cmd = new NpgsqlCommand("""
-            select partner_id, percent, company_name
-            from partner_commission
-            where invoice_id = $1 and amount > 0
-            limit 1
-            """, conn, tx))
         {
-            cmd.Parameters.AddWithValue(invoiceId);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = conn.Sql("""
+                select partner_id, percent, company_name
+                from partner_commission
+                where invoice_id = $1 and amount > 0
+                limit 1
+                """, tx);
+            await using var r = await cmd.ExecuteReaderAsync([invoiceId], cancellationToken: ct);
             if (!await r.ReadAsync(ct))
                 return;
             partnerId = r.GetGuid(0);
@@ -1885,31 +1786,29 @@ internal static class PlatformBillingLogic
         }
 
         decimal left;
-        await using (var sumCmd = new NpgsqlCommand(
-            "select coalesce(sum(amount), 0) from partner_commission where invoice_id = $1",
-            conn, tx))
         {
-            sumCmd.Parameters.AddWithValue(invoiceId);
-            left = Convert.ToDecimal(await sumCmd.ExecuteScalarAsync(ct) ?? 0m, CultureInfo.InvariantCulture);
+            var sumCmd = conn.Sql("select coalesce(sum(amount), 0) from partner_commission where invoice_id = $1", tx);
+            left = Convert.ToDecimal(await sumCmd.ExecuteScalarAsync([invoiceId], ct) ?? 0m, CultureInfo.InvariantCulture);
         }
 
         var takeBack = Math.Min(PlatformShared.Round2(refunded * pct / 100m), left);
         if (takeBack <= 0m)
             return;
 
-        await using var ins = new NpgsqlCommand("""
+        var ins = conn.Sql("""
             insert into partner_commission (id, partner_id, company_id, company_name, invoice_id, base, percent, amount, created_at)
             values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-            """, conn, tx);
-        ins.Parameters.AddWithValue(Guid.CreateVersion7());
-        ins.Parameters.AddWithValue(partnerId);
-        ins.Parameters.AddWithValue(companyId);
-        ins.Parameters.AddWithValue(companyName);
-        ins.Parameters.AddWithValue(invoiceId);
-        ins.Parameters.AddWithValue(-PlatformShared.Round2(refunded));
-        ins.Parameters.AddWithValue(pct);
-        ins.Parameters.AddWithValue(-takeBack);
-        ins.Parameters.AddWithValue(now);
-        await ins.ExecuteNonQueryAsync(ct);
+            """, tx);
+        await ins.ExecuteAsync([
+            Guid.CreateVersion7(),
+            partnerId,
+            companyId,
+            companyName,
+            invoiceId,
+            -PlatformShared.Round2(refunded),
+            pct,
+            -takeBack,
+            now
+        ], ct);
     }
 }

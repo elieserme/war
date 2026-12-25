@@ -39,7 +39,7 @@ public static partial class AuthEndpoints
     private static Task<CompanyGroup> GroupAsync(DbSession db, string id, CallerContext? caller, CancellationToken ct) =>
         db.ReadGlobalAsync(async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select c.id, c.legal_name, c.trade_name, c.status, c.id = t.billing_company_id,
                        case when c.id = t.billing_company_id then exists (
                            select 1 from subscription s join plan p on p.id = s.plan_id
@@ -48,17 +48,16 @@ public static partial class AuthEndpoints
                                  select count(*) from active_store where tenant_id = s.tenant_id))
                        ) else false end
                 from company c join tenant t on t.id = c.tenant_id
-                where c.tenant_id = public.core_tenant($1) and c.deleted_at is null
+                where c.tenant_id = (select tenant_id from public.company where id = $1 and deleted_at is null)
+                  and c.deleted_at is null
                   and ($2::uuid is null or (c.status = 'active' and exists (
                       select 1 from membership m where m.tenant_id = c.tenant_id and m.company_uuid = c.company_uuid
                       and m.user_id = $2 and m.status = 'active' and m.deleted_at is null)))
                 order by c.id = t.billing_company_id desc, c.trade_name, c.id
-                """, conn);
-            cmd.Parameters.AddWithValue(id);
-            cmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)caller?.UserId ?? DBNull.Value);
+                """);
             var items = new List<CompanyEntry>();
             var hasCapacity = false;
-            await using var reader = await cmd.ExecuteReaderAsync(token);
+            await using var reader = await cmd.ExecuteReaderAsync([id, PgSql.Typed(NpgsqlDbType.Uuid, caller?.UserId)], cancellationToken: token);
             while (await reader.ReadAsync(token))
             {
                 if (reader.GetString(0) == id) hasCapacity = reader.GetBoolean(5);
@@ -78,16 +77,17 @@ public static partial class AuthEndpoints
         if (string.IsNullOrWhiteSpace(names.TradeName) || names.TradeName.Length > 255)
             throw ProblemException.Invalid("tradeName", "Informe o nome fantasia com até 255 caracteres.");
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             update company set legal_name = $3, trade_name = $4, updated_at = now(), updated_by = $5
             where tenant_id = $1 and company_uuid = $2 and deleted_at is null
             """);
-        cmd.Parameters.AddWithValue(caller.TenantId);
-        cmd.Parameters.AddWithValue(caller.CompanyUuid);
-        cmd.Parameters.AddWithValue(names.LegalName.Trim());
-        cmd.Parameters.AddWithValue(names.TradeName.Trim());
-        cmd.Parameters.AddWithValue(caller.UserId);
-        if (await cmd.ExecuteNonQueryAsync(ct) != 1) throw ProblemException.NotFound();
+        if (await cmd.ExecuteAsync([
+            caller.TenantId,
+            caller.CompanyUuid,
+            names.LegalName.Trim(),
+            names.TradeName.Trim(),
+            caller.UserId
+        ], ct) != 1) throw ProblemException.NotFound();
         await tx.CommitAsync(ct);
         return TypedResults.NoContent();
     }
@@ -100,20 +100,19 @@ public static partial class AuthEndpoints
         var target = Guid.CreateVersion7();
         await using var tx = await db.BeginWriteAsync(cnpj, actor.AccountId, ct);
         Guid tenantId, owner;
-        await using (var cmd = tx.CreateCommand("""
-            select t.id, m.user_id, set_config('core.tenant_id', t.id::text, true),
-                   set_config('core.company_uuid', $2::uuid::text, true)
-            from tenant t join company c on c.tenant_id = t.id and c.id = t.billing_company_id
-            join membership m on m.tenant_id = c.tenant_id and m.company_uuid = c.company_uuid
-            join custom_user u on u.id = m.user_id
-            where c.tenant_id = public.core_tenant($1) and c.id = $1 and c.status = 'active'
-              and m.status = 'active' and m.is_owner and m.deleted_at is null and u.blocked_at is null
-            order by m.joined_at, m.id limit 1 for share of c, m
-            """))
         {
-            cmd.Parameters.AddWithValue(id);
-            cmd.Parameters.AddWithValue(target);
-            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            var cmd = tx.Sql("""
+                select t.id, m.user_id, set_config('core.tenant_id', t.id::text, true),
+                       set_config('core.company_uuid', $2::uuid::text, true)
+                from tenant t join company c on c.tenant_id = t.id and c.id = t.billing_company_id
+                join membership m on m.tenant_id = c.tenant_id and m.company_uuid = c.company_uuid
+                join custom_user u on u.id = m.user_id
+                where c.tenant_id = (select tenant_id from public.company where id = $1 and deleted_at is null)
+                  and c.id = $1 and c.status = 'active'
+                  and m.status = 'active' and m.is_owner and m.deleted_at is null and u.blocked_at is null
+                order by m.joined_at, m.id limit 1 for share of c, m
+                """);
+            await using var reader = await cmd.ExecuteReaderAsync([id, target], cancellationToken: ct);
             if (!await reader.ReadAsync(ct))
                 throw ProblemException.Conflict("billing_owner_required", "Selecione a titular com proprietário ativo.");
             tenantId = reader.GetGuid(0);

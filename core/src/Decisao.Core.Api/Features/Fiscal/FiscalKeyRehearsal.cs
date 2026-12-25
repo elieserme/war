@@ -26,12 +26,11 @@ public sealed class FiscalKeyRehearsal(DbSession db)
             var reader = new SecretSealer(source);
             var writer = replacement == null ? null : new SecretSealer(target);
             await using var tx = await db.BeginWriteAsync(caller, ct);
-            await using var mutex = tx.CreateCommand("""
+            var mutex = tx.Sql("""
                 select cnpj from fiscal_issuer where tenant_id = $1 and company_uuid = $2 and id = $3
                     and deleted_at is null for update
                 """);
-            EstablishmentProfile.BindStore(mutex, caller, store);
-            if (await mutex.ExecuteScalarAsync(ct) is not string cnpj) throw ProblemException.NotFound();
+            if (await mutex.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, store], ct) is not string cnpj) throw ProblemException.NotFound();
 
             var count = 0;
             foreach (var table in new[] { "store_certificate", "nfce_contingency", "nfce_signature" })
@@ -84,15 +83,16 @@ public sealed class FiscalKeyRehearsal(DbSession db)
             _ => throw new ArgumentOutOfRangeException(nameof(table))
         };
         var scope = table == "store_certificate" ? "id" : "store_id";
-        await using var cmd = tx.CreateCommand($"""
+        var cmd = tx.Sql($"""
             select id, body, {columns} from {table}
             where tenant_id = $1 and company_uuid = $2 and {scope} = $3
                 and ($4::uuid is null or id > $4)
             order by id limit 16 for update
             """);
-        EstablishmentProfile.BindStore(cmd, caller, store);
-        cmd.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Uuid, (object?)after ?? DBNull.Value);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await using var r = await cmd.ExecuteReaderAsync([
+            caller.TenantId, caller.CompanyUuid, store,
+            PgSql.Typed(NpgsqlTypes.NpgsqlDbType.Uuid, after)
+        ], cancellationToken: ct);
         var result = new List<Envelope>();
         while (await r.ReadAsync(ct))
         {
@@ -117,13 +117,10 @@ public sealed class FiscalKeyRehearsal(DbSession db)
         Envelope row, byte[] body, CancellationToken ct)
     {
         var scope = table == "store_certificate" ? "id" : "store_id";
-        await using var cmd = tx.CreateCommand($"""
+        var cmd = tx.Sql($"""
             update {table} set body = $5 where tenant_id = $1 and company_uuid = $2 and {scope} = $3 and id = $4
             """);
-        EstablishmentProfile.BindStore(cmd, caller, store);
-        cmd.Parameters.AddWithValue(row.Id);
-        cmd.Parameters.AddWithValue(body);
-        if (await cmd.ExecuteNonQueryAsync(ct) != 1) throw Failure();
+        if (await cmd.ExecuteAsync([caller.TenantId, caller.CompanyUuid, store, row.Id, body], ct) != 1) throw Failure();
         await tx.AuditAsync(row.Entity, row.Id, AuditRevType.Update, """{"keyRotated":true}""", ct);
     }
 }

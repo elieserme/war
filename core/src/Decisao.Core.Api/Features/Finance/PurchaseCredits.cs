@@ -11,19 +11,17 @@ public static partial class FinanceEndpoints
     {
         var receiptId = receipt.Id!.Value;
         var lines = new List<(Guid Title, Guid Id, decimal Open)>();
-        await using (var select = tx.CreateCommand("""
-            select t.id, i.id, i.amount - i.paid_amount - i.credited_amount
-            from active_financial_installment i
-            join active_financial_title t on t.tenant_id = i.tenant_id and t.company_uuid = i.company_uuid and t.id = i.title_id
-            where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1)
-                and t.source_type = 'purchase_receipt' and t.source_id = $2 and t.kind = 'payable'
-                and t.status <> 'cancelled' and i.status <> 'cancelled'
-            order by i.due_date, i.installment_number, i.id for update of i, t
-            """))
         {
-            select.Parameters.AddWithValue(tx.TenantId);
-            select.Parameters.AddWithValue(receiptId);
-            await using var reader = await select.ExecuteReaderAsync(ct);
+            var select = tx.Sql("""
+                select t.id, i.id, i.amount - i.paid_amount - i.credited_amount
+                from active_financial_installment i
+                join active_financial_title t on t.tenant_id = i.tenant_id and t.company_uuid = i.company_uuid and t.id = i.title_id
+                where (i.tenant_id, i.company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                    and t.source_type = 'purchase_receipt' and t.source_id = $2 and t.kind = 'payable'
+                    and t.status <> 'cancelled' and i.status <> 'cancelled'
+                order by i.due_date, i.installment_number, i.id for update of i, t
+                """);
+            await using var reader = await select.ExecuteReaderAsync([tx.TenantId, receiptId], cancellationToken: ct);
             while (await reader.ReadAsync(ct))
                 lines.Add((reader.GetGuid(0), reader.GetGuid(1), reader.GetDecimal(2)));
         }
@@ -36,20 +34,17 @@ public static partial class FinanceEndpoints
         {
             var credit = Math.Min(amount, line.Open);
             if (credit == 0) continue;
-            await using var update = tx.CreateCommand("""
-                update active_financial_installment
-                set credited_amount = credited_amount + $1,
-                    status = case when paid_amount + credited_amount + $1 < amount then 'partial'
-                                  when paid_amount > 0 then 'paid' else 'credited' end,
-                    updated_at = $2, updated_by = $3
-                where tenant_id = public.core_tenant($4) and company_uuid = public.core_company($4) and id = $5
-                """);
-            update.Parameters.AddWithValue(credit);
-            update.Parameters.AddWithValue(tx.Now);
-            update.Parameters.AddWithValue(tx.ActorId);
-            update.Parameters.AddWithValue(tx.TenantId);
-            update.Parameters.AddWithValue(line.Id);
-            await update.ExecuteNonQueryAsync(ct);
+            {
+                await tx.Sql("""
+                    update active_financial_installment
+                    set credited_amount = credited_amount + $1,
+                        status = case when paid_amount + credited_amount + $1 < amount then 'partial'
+                                      when paid_amount > 0 then 'paid' else 'credited' end,
+                        updated_at = $2, updated_by = $3
+                    where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $4 and deleted_at is null)
+                      and id = $5
+                    """).ExecuteAsync([credit, tx.Now, tx.ActorId, tx.TenantId, line.Id], ct);
+            }
             amount -= credit;
         }
         await RefreshTitleStatusAsync(tx, titleId, ct);

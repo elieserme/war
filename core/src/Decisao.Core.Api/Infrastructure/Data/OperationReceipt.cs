@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
-using Npgsql;
 
 namespace Decisao.Core.Api.Infrastructure.Data;
 
@@ -42,24 +41,14 @@ internal sealed class OperationReceipt(CallerContext caller, Guid id, string kin
         return text.Trim();
     }
 
-    internal static void Scope(NpgsqlCommand cmd, CallerContext caller)
-    {
-        cmd.Parameters.AddWithValue(caller.TenantId);
-        cmd.Parameters.AddWithValue(caller.CompanyUuid);
-    }
-
     internal async Task<IResult?> ReplayAsync(DbWriteTx tx, CancellationToken ct)
     {
-        await using var gate = tx.CreateCommand("select pg_advisory_xact_lock(hashtextextended($1,0))");
-        gate.Parameters.AddWithValue($"receipt/{caller.TenantId}/{caller.CompanyUuid}/{id}");
-        await gate.ExecuteNonQueryAsync(ct);
-        await using var cmd = tx.CreateCommand("""
+        await tx.Sql("select pg_advisory_xact_lock(hashtextextended($1,0))").ExecuteAsync([$"receipt/{caller.TenantId}/{caller.CompanyUuid}/{id}"], ct);
+        var cmd = tx.Sql("""
             select actor_id,kind,document_id,request_hash,body from operation_receipt
             where tenant_id=$1 and company_uuid=$2 and id=$3 and deleted_at is null
             """);
-        Scope(cmd, caller);
-        cmd.Parameters.AddWithValue(id);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: ct);
         if (!await r.ReadAsync(ct)) return null;
         if (r.GetGuid(0) != caller.UserId || r.GetString(1) != kind || r.GetGuid(2) != document ||
             !r.GetFieldValue<byte[]>(3).SequenceEqual(_hash))
@@ -70,19 +59,19 @@ internal sealed class OperationReceipt(CallerContext caller, Guid id, string kin
     internal async Task<IResult> FinishAsync(DbWriteTx tx, JsonObject result, CancellationToken ct, int status = 200)
     {
         var json = result.ToJsonString();
-        await using var cmd = tx.CreateCommand("""
+        await tx.Sql("""
             insert into operation_receipt(tenant_id,company_uuid,id,actor_id,kind,document_id,request_hash,body,created_at)
             values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-            """);
-        Scope(cmd, caller);
-        cmd.Parameters.AddWithValue(id);
-        cmd.Parameters.AddWithValue(caller.UserId);
-        cmd.Parameters.AddWithValue(kind);
-        cmd.Parameters.AddWithValue(document);
-        cmd.Parameters.AddWithValue(_hash);
-        cmd.Parameters.AddWithValue(json);
-        cmd.Parameters.AddWithValue(tx.Now);
-        await cmd.ExecuteNonQueryAsync(ct);
+            """).ExecuteAsync([
+            caller.TenantId, caller.CompanyUuid,
+            id,
+            caller.UserId,
+            kind,
+            document,
+            _hash,
+            json,
+            tx.Now
+        ], ct);
         await tx.AuditAsync("OperationReceipt", id, AuditRevType.Create,
             new JsonObject { ["kind"] = kind, ["documentId"] = document }.ToJsonString(), ct);
         await tx.CommitAsync(ct);

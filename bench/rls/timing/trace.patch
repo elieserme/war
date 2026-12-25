@@ -1,0 +1,61 @@
+--- src/Decisao.Core.Api/Infrastructure/Security/MembershipReader.cs
++++ src/Decisao.Core.Api/Infrastructure/Security/MembershipReader.cs
+@@ -1,3 +1,4 @@
++using System.Diagnostics;
+ using System.Data.Common;
+ using Decisao.Core.Api.Infrastructure.Data;
+ using Decisao.Core.Api.Infrastructure.Http;
+@@ -168,11 +169,13 @@
+             return existing;
+
+         var claims = ValidateClaims(context);
++        var validated = Stopwatch.GetTimestamp();
+         var db = context.RequestServices.GetRequiredService<DbSession>();
+         // Membership, permissions and revocation can change on another replica.
+         var access = await db.ReadAsync(claims.CompanyId, (conn, token) =>
+             MembershipReader.ReadAccessAsync(conn, claims.CompanyId, claims.MembershipId!.Value, token, sessionId: claims.SessionId,
+                 graceDays: context.RequestServices.GetRequiredService<Configuration.AppSettings>().BillingGraceDays), ct);
++        context.Items["trace"] = (validated, Stopwatch.GetTimestamp());
+         return BindCaller(context, claims, access);
+     }
+
+--- src/Decisao.Core.Api/Infrastructure/Data/GenericCrudEngine.cs
++++ src/Decisao.Core.Api/Infrastructure/Data/GenericCrudEngine.cs
+@@ -1,3 +1,4 @@
++using System.Diagnostics;
+ using System.Data.Common;
+ using System.Globalization;
+ using System.Text;
+@@ -549,10 +550,12 @@
+
+         group.MapGet("/{id}", async (HttpContext ctx, string id, DbSession db, CancellationToken ct) =>
+         {
++            var started = Stopwatch.GetTimestamp();
+             if (detailSql is not null && Guid.TryParse(id, out var key) && !ctx.Items.ContainsKey(CallerContext.HttpItemKey))
+                 return await ReadAuthorizedDetailAsync(ctx, db, spec, detailSql, key, ct);
+
+             var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, spec.ActionPermission("read"), ct);
++            var authorized = Stopwatch.GetTimestamp();
+             var uuid = ParsePathGuid(id);
+
+             var record = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
+@@ -562,6 +565,19 @@
+                     await spec.Hooks.PreloadAsync(conn, null, caller, [found], token);
+                 return found;
+             }, ct);
++
++            var finished = Stopwatch.GetTimestamp();
++            var (validated, loaded) = ((long, long))ctx.Items["trace"]!;
++            ctx.Response.Headers["X-Bench-Ticks"] = $"{validated-started},{loaded-validated},{authorized-loaded},{finished-authorized},{Stopwatch.Frequency}";
++            if (ctx.Request.Headers.ContainsKey("X-Bench-Ping"))
++            {
++                var startPing = Stopwatch.GetTimestamp();
++                await db.ReadAsync(caller.CompanyId, async (conn, token) =>
++                {
++                    return await conn.Sql("select 1").ExecuteScalarAsync<int>([], token);
++                }, ct);
++                ctx.Response.Headers["X-Bench-Ping"] = (Stopwatch.GetTimestamp() - startPing).ToString(CultureInfo.InvariantCulture);
++            }
+
+             if (record is null || !CanCallerSee(caller, spec, record))
+                 throw ProblemException.NotFound();

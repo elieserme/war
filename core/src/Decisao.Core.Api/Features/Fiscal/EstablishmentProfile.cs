@@ -68,7 +68,7 @@ internal static class EstablishmentProfile
         ctx.Response.Headers.CacheControl = "no-store";
         var profile = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select i.cnpj, i.state, i.municipality, i.regime, i.revision,
                        i.state_registration, i.municipal_registration, i.service_provider,
                        c.fingerprint, c.valid_from, c.valid_until,
@@ -82,9 +82,8 @@ internal static class EstablishmentProfile
                 where i.tenant_id = $1 and i.company_uuid = $2 and i.id = $3
                     and i.deleted_at is null and s.deleted_at is null
                 order by f.model, f.series
-                """, conn);
-            BindStore(cmd, caller, storeId);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId], cancellationToken: token);
             if (!await r.ReadAsync(token)) throw ProblemException.NotFound();
             var issuer = new IssuerView(storeId, r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt32(4),
                 r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetString(6),
@@ -111,16 +110,15 @@ internal static class EstablishmentProfile
         ctx.Response.Headers.CacheControl = "no-store";
         await using var tx = await db.BeginWriteAsync(caller, ct);
         // Lock the parent even for the first write, when there is no issuer row to lock.
-        await using var check = tx.CreateCommand("""
+        var check = tx.Sql("""
             select s.cnpj, i.cnpj, i.revision from store s
             left join fiscal_issuer i on (i.tenant_id,i.company_uuid,i.id) = (s.tenant_id,s.company_uuid,s.id)
                 and i.deleted_at is null
             where s.tenant_id = $1 and s.company_uuid = $2 and s.id = $3 and s.deleted_at is null
             for update of s
             """);
-        BindStore(check, caller, storeId);
         IssuerView issuer;
-        await using (var r = await check.ExecuteReaderAsync(ct))
+        await using (var r = await check.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId], cancellationToken: ct))
         {
             if (!await r.ReadAsync(ct)) throw ProblemException.NotFound();
             issuer = Validate(input, caller.CompanyId, storeId);
@@ -132,7 +130,7 @@ internal static class EstablishmentProfile
         }
 
         var create = input.Revision == 0;
-        await using var cmd = tx.CreateCommand(create ? """
+        var cmd = tx.Sql(create ? """
             insert into fiscal_issuer (tenant_id, company_uuid, id, cnpj, state, municipality, regime, revision,
                 state_registration, municipal_registration, service_provider, sync_generation)
             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
@@ -143,28 +141,19 @@ internal static class EstablishmentProfile
             where tenant_id = $1 and company_uuid = $2 and id = $3 and cnpj = $4
                 and revision = $8 - 1 and deleted_at is null
             """);
-        BindStore(cmd, caller, storeId);
-        cmd.Parameters.AddWithValue(issuer.Cnpj);
-        cmd.Parameters.AddWithValue(issuer.State);
-        cmd.Parameters.AddWithValue(issuer.Municipality);
-        cmd.Parameters.AddWithValue(issuer.Regime);
-        cmd.Parameters.AddWithValue(issuer.Revision);
-        cmd.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)issuer.StateRegistration ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)issuer.MunicipalRegistration ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)issuer.ServiceProvider ?? DBNull.Value);
-        if (create) cmd.Parameters.AddWithValue(settings.SyncGeneration);
-        if (await cmd.ExecuteNonQueryAsync(ct) != 1) throw Stale();
+        object?[] args = [
+            caller.TenantId, caller.CompanyUuid, storeId, issuer.Cnpj, issuer.State,
+            issuer.Municipality, issuer.Regime, issuer.Revision,
+            PgSql.Typed(NpgsqlDbType.Text, issuer.StateRegistration),
+            PgSql.Typed(NpgsqlDbType.Text, issuer.MunicipalRegistration),
+            PgSql.Typed(NpgsqlDbType.Text, issuer.ServiceProvider),
+            .. create ? new object[] { settings.SyncGeneration } : Array.Empty<object>()
+        ];
+        if (await cmd.ExecuteAsync(args, ct) != 1) throw Stale();
         await tx.AuditAsync("FiscalIssuer", storeId, create ? AuditRevType.Create : AuditRevType.Update,
             JsonSerializer.Serialize(issuer, AppJsonContext.Default.IssuerView), ct);
         await tx.CommitAsync(ct);
         return TypedResults.Ok(issuer);
-    }
-
-    internal static void BindStore(NpgsqlCommand cmd, CallerContext caller, Guid storeId)
-    {
-        cmd.Parameters.AddWithValue(caller.TenantId);
-        cmd.Parameters.AddWithValue(caller.CompanyUuid);
-        cmd.Parameters.AddWithValue(storeId);
     }
 
     private static IssuerView Validate(IssuerInput input, string company, Guid storeId)

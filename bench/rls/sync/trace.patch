@@ -1,0 +1,130 @@
+--- src/Decisao.Core.Api/Infrastructure/Data/DbSession.cs
++++ src/Decisao.Core.Api/Infrastructure/Data/DbSession.cs
+@@ -1,3 +1,4 @@
++using System.Diagnostics;
+ using System.Data.Common;
+ using Decisao.Core.Api.Infrastructure.Security;
+ using System.Collections.Concurrent;
+@@ -125,7 +126,11 @@
+
+         try
+         {
++            var open = Stopwatch.GetTimestamp();
+             await using var conn = await DataSource.OpenConnectionAsync(ct);
++            var elapsed = Stopwatch.GetTimestamp() - open;
++            if (_http.HttpContext?.Items["sync-trace"] is long[] trace)
++                trace[trace[2] == 0 ? 0 : 1] += elapsed;
+             return await action(conn, ct);
+         }
+         catch (PostgresException pg) when (pg.SqlState.StartsWith("23", StringComparison.Ordinal))
+--- src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs
++++ src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs
+@@ -1,3 +1,4 @@
++using System.Diagnostics;
+ using System.Data.Common;
+ using System.Data;
+ using System.Globalization;
+@@ -39,7 +40,10 @@
+     CallerContext Caller,
+     IServiceProvider Services,
+     Guid[] Stores,
+-    bool Mobile);
++    bool Mobile)
++{
++    public long ProjectionTicks { get; set; }
++}
+
+ public abstract class SyncEntity(string name, string permission)
+ {
+@@ -125,9 +129,11 @@
+         if (spec.Hooks is not null)
+             await spec.Hooks.PreloadAsync(s.Connection, s.Transaction, s.Caller, rows, ct);
+
++        var projection = Stopwatch.GetTimestamp();
+         var dict = new Dictionary<Guid, JsonNode?>(rows.Count);
+         foreach (var rec in rows)
+             dict[rec.Id!.Value] = GenericCrudEngine.PresentRecord(s.Caller, rec, s.Services);
++        s.ProjectionTicks += Stopwatch.GetTimestamp() - projection;
+         return dict;
+     }
+
+@@ -365,6 +371,9 @@
+
+     private static async Task<IResult> GetChangesAsync(HttpContext ctx, DbSession db, AppSettings settings, CancellationToken ct)
+     {
++        var trace = new long[13];
++        ctx.Items["sync-trace"] = trace;
++        var start = Stopwatch.GetTimestamp();
+         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "products.read", ct);
+         var query = ctx.Request.Query;
+
+@@ -393,6 +402,7 @@
+         var cursor = SyncCursor.Decode(query["since"].FirstOrDefault(), scope);
+         var horizon = DateTime.UtcNow - SyncFeed.Settle;
+
++        trace[2] = Stopwatch.GetTimestamp() - start;
+         var payload = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
+         {
+             await CheckDeviceQueryAsync(conn, null, caller, query, token);
+@@ -404,7 +414,9 @@
+             await using var tx = await conn.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+             var session = new SyncSessionContext(conn, tx, caller, ctx.RequestServices, stores, mobile);
+
++            var checkpointStart = Stopwatch.GetTimestamp();
+             var checkpoint = await cursor.BindScopeAndCheckHistoryAsync(session, token);
++            trace[3] = Stopwatch.GetTimestamp() - checkpointStart;
+             foreach (var entity in SyncFeed.Entities.Where(e => caller.Can(e.Permission)))
+             {
+                 if (remaining == 0)
+@@ -414,13 +426,20 @@
+                 }
+
+                 var after = cursor.Entities.GetValueOrDefault(entity.Name);
++                var pageStart = Stopwatch.GetTimestamp();
+                 var page = await entity.PageAsync(session, after, horizon, remaining + 1, token);
++                trace[4] += Stopwatch.GetTimestamp() - pageStart;
++                trace[5]++;
+                 var full = page.Count > remaining;
+                 if (full) page.RemoveAt(remaining);
+
+                 if (page.Count > 0)
+                 {
++                    var present = Stopwatch.GetTimestamp();
+                     var views = await entity.PresentAsync(session, page.Select(p => p.Id).ToList(), token);
++                    trace[6] += Stopwatch.GetTimestamp() - present;
++                    trace[7]++;
++                    var wrap = Stopwatch.GetTimestamp();
+                     cursor.Entities[entity.Name] = page[^1];
+                     foreach (var pos in page)
+                     {
+@@ -430,6 +449,7 @@
+                             remaining--;
+                         }
+                     }
++                    trace[8] += Stopwatch.GetTimestamp() - wrap;
+                 }
+                 more |= full;
+             }
+@@ -487,6 +507,7 @@
+             }
+
+             if (changes.Count != 0 || cursor.Checkpoint == null) cursor.Checkpoint = checkpoint;
++            trace[9] = session.ProjectionTicks;
+             await tx.CommitAsync(token);
+
+             return new JsonObject
+@@ -498,7 +519,13 @@
+             };
+         }, ct);
+
+-        return Results.Text(payload.ToJsonString(), "application/json");
++        var encode = Stopwatch.GetTimestamp();
++        var json = payload.ToJsonString();
++        trace[10] = Stopwatch.GetTimestamp() - encode;
++        trace[11] = Stopwatch.GetTimestamp() - start;
++        trace[12] = Stopwatch.Frequency;
++        ctx.Response.Headers["X-Bench-Sync"] = string.Join(",", trace);
++        return Results.Text(json, "application/json");
+     }
+
+     // ---- GET /v1/sync/events

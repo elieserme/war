@@ -26,7 +26,7 @@ internal static class FiscalSeries
             throw InvalidSeries();
 
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var issuer = tx.CreateCommand("""
+        var issuer = tx.Sql("""
             select i.cnpj, i.state = 'SP' and nullif(btrim(i.state_registration),'') is not null
             from fiscal_issuer i
             join store s on (s.tenant_id,s.company_uuid,s.id) = (i.tenant_id,i.company_uuid,i.id)
@@ -34,9 +34,8 @@ internal static class FiscalSeries
               and i.deleted_at is null and s.deleted_at is null
             for share of s, i
             """);
-        EstablishmentProfile.BindStore(issuer, caller, storeId);
         string cnpj;
-        await using (var r = await issuer.ExecuteReaderAsync(ct))
+        await using (var r = await issuer.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId], cancellationToken: ct))
         {
             if (!await r.ReadAsync(ct)) throw ProblemException.NotFound();
             if (input.TerminalId.HasValue && !r.GetBoolean(1)) throw InvalidSeries();
@@ -44,29 +43,23 @@ internal static class FiscalSeries
         }
         if (input.TerminalId is Guid terminal)
         {
-            await using var device = tx.CreateCommand("""
+            var device = tx.Sql("""
                 select 1 from sync_device
                 where tenant_id = $1 and company_uuid = $2 and id = $3 and user_id = $4
                   and revoked_at is null and deleted_at is null for share
                 """);
-            device.Parameters.AddWithValue(caller.TenantId);
-            device.Parameters.AddWithValue(caller.CompanyUuid);
-            device.Parameters.AddWithValue(terminal);
-            device.Parameters.AddWithValue(caller.UserId);
-            if (await device.ExecuteScalarAsync(ct) is null) throw InvalidSeries();
+            if (await device.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, terminal, caller.UserId], ct) is null) throw InvalidSeries();
         }
 
         if (input.Model == 65 && cnpj == caller.CompanyId)
         {
             // Serialize with company settings/emission and the classic station allocator.
-            await using var company = tx.CreateCommand("""
+            var company = tx.Sql("""
                 select id from company where tenant_id = $1 and company_uuid = $2 and deleted_at is null for no key update
                 """);
-            company.Parameters.AddWithValue(caller.TenantId);
-            company.Parameters.AddWithValue(caller.CompanyUuid);
-            if (await company.ExecuteScalarAsync(ct) is null) throw ProblemException.NotFound();
+            if (await company.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid], ct) is null) throw ProblemException.NotFound();
             await LockStationsAsync(tx, caller, ct);
-            await using var used = tx.CreateCommand("""
+            var used = tx.Sql("""
                 select 1 from nfce_station where tenant_id = $1 and company_uuid = $2 and series = $3
                 union all
                 select 1 from fiscal_document where tenant_id = $1 and company_uuid = $2
@@ -80,28 +73,25 @@ internal static class FiscalSeries
                         or ($4 and nfce_enabled and nfce_environment = 'homologacao'))
                 limit 1
                 """);
-            used.Parameters.AddWithValue(caller.TenantId);
-            used.Parameters.AddWithValue(caller.CompanyUuid);
-            used.Parameters.AddWithValue(input.Series);
-            used.Parameters.AddWithValue(input.TerminalId.HasValue);
-            if (await used.ExecuteScalarAsync(ct) is not null)
+            if (await used.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, input.Series, input.TerminalId.HasValue], ct) is not null)
                 throw ProblemException.Conflict("series_conflict", "Série já usada pela empresa.");
         }
 
         var view = new FiscalSeriesView(Guid.CreateVersion7(), input.Environment, input.Model, input.Series, input.TerminalId, 0);
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             insert into fiscal_series (tenant_id, company_uuid, store_id, id, cnpj, environment, model, series, terminal_id)
             values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
             on conflict (tenant_id,company_uuid,cnpj,environment,model,series) do nothing
             """);
-        EstablishmentProfile.BindStore(cmd, caller, storeId);
-        cmd.Parameters.AddWithValue(view.Id);
-        cmd.Parameters.AddWithValue(cnpj);
-        cmd.Parameters.AddWithValue(view.Environment);
-        cmd.Parameters.AddWithValue(view.Model);
-        cmd.Parameters.AddWithValue(view.Series);
-        cmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)view.TerminalId ?? DBNull.Value);
-        if (await cmd.ExecuteNonQueryAsync(ct) != 1)
+        if (await cmd.ExecuteAsync([
+            caller.TenantId, caller.CompanyUuid, storeId,
+            view.Id,
+            cnpj,
+            view.Environment,
+            view.Model,
+            view.Series,
+            PgSql.Typed(NpgsqlDbType.Uuid, view.TerminalId)
+        ], ct) != 1)
             throw ProblemException.Conflict("series_conflict", "Série já cadastrada para este CNPJ e modelo.");
         await tx.AuditAsync("FiscalSeries", view.Id, AuditRevType.Create,
             JsonSerializer.Serialize(view, AppJsonContext.Default.FiscalSeriesView), ct);
@@ -111,23 +101,17 @@ internal static class FiscalSeries
 
     internal static async Task LockStationsAsync(DbWriteTx tx, CallerContext caller, CancellationToken ct)
     {
-        await using var cmd = tx.CreateCommand("select pg_advisory_xact_lock(hashtext($1))");
-        cmd.Parameters.AddWithValue("nfce_station:" + caller.CompanyId);
-        await cmd.ExecuteNonQueryAsync(ct);
+        await tx.Sql("select pg_advisory_xact_lock(hashtext($1))").ExecuteAsync(["nfce_station:" + caller.CompanyId], ct);
     }
 
     internal static async Task RequireCentralAsync(DbWriteTx tx, CallerContext caller, int series, CancellationToken ct)
     {
         // Keep historical reservations even if the terminal or store has been removed.
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             select 1 from fiscal_series where tenant_id = $1 and company_uuid = $2 and cnpj = $3
               and environment = 'homologation' and model = 65 and series = $4 and terminal_id is not null
             """);
-        cmd.Parameters.AddWithValue(caller.TenantId);
-        cmd.Parameters.AddWithValue(caller.CompanyUuid);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue(series);
-        if (await cmd.ExecuteScalarAsync(ct) is not null)
+        if (await cmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, caller.CompanyId, series], ct) is not null)
             throw ProblemException.Conflict("terminal_owned_series", "Série reservada a um terminal.");
     }
 
@@ -140,7 +124,7 @@ internal static class FiscalSeries
         ctx.Response.Headers.CacheControl = "no-store";
         var profile = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select f.terminal_id, f.series, f.last_number, i.cnpj, c.legal_name, i.regime, i.state_registration,
                        i.municipality, i.revision, a.fingerprint, i.state, d.user_id, d.revoked_at
                 from fiscal_series f
@@ -153,10 +137,8 @@ internal static class FiscalSeries
                     and a.deleted_at is null and a.valid_from <= now() and a.valid_until > now()
                 where f.tenant_id = $1 and f.company_uuid = $2 and f.store_id = $3 and f.id = $4
                     and f.deleted_at is null and i.deleted_at is null and s.deleted_at is null and c.deleted_at is null
-                """, conn);
-            EstablishmentProfile.BindStore(cmd, caller, storeId);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId, id], cancellationToken: token);
             if (!await r.ReadAsync(token)) throw ProblemException.NotFound();
             if (r.IsDBNull(0) || r.GetString(10) != "SP" || r.IsDBNull(6) || string.IsNullOrWhiteSpace(r.GetString(6)))
                 throw new ProblemException(422, "invalid_offline_series", "Série offline inválida", "Confira o emitente e o terminal.");

@@ -95,6 +95,7 @@ public static partial class ContractsEndpoints
     {
         Entity = "ContractTemplate",
         Table = "contract_template",
+        RowSecurity = true,
         Permission = "contract_templates",
         Fields =
         [

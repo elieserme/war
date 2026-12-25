@@ -3,7 +3,6 @@ using System.Text.Json.Nodes;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Stock;
 
@@ -30,21 +29,22 @@ internal static class StockReservations
         if (size is < 1 or > 100) throw ProblemException.Invalid("size", "Tamanho inválido.");
         var result = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select r.body from stock_reservation r join warehouse w
                   on (w.tenant_id,w.company_uuid,w.id)=(r.tenant_id,r.company_uuid,r.warehouse_id)
                 where r.tenant_id=$1 and r.company_uuid=$2 and r.status=$3 and r.deleted_at is null
                   and w.deleted_at is null and ($4 or w.store_id=any($5))
                 order by r.created_at desc,r.id desc limit $6 offset $7
-                """, conn);
-            OperationReceipt.Scope(cmd, caller);
-            cmd.Parameters.AddWithValue(status);
-            cmd.Parameters.AddWithValue(!caller.HasStoreRestriction);
-            cmd.Parameters.AddWithValue(caller.Access.StoreIds);
-            cmd.Parameters.AddWithValue(size);
-            cmd.Parameters.AddWithValue((long)page * size);
+                """);
             var docs = new JsonArray();
-            await using var reader = await cmd.ExecuteReaderAsync(token);
+            await using var reader = await cmd.ExecuteReaderAsync([
+                caller.TenantId, caller.CompanyUuid,
+                status,
+                !caller.HasStoreRestriction,
+                caller.Access.StoreIds,
+                size,
+                (long)page * size
+            ], cancellationToken: token);
             while (await reader.ReadAsync(token)) docs.Add(JsonNode.Parse(reader.GetString(0)));
             return docs;
         }, ct);
@@ -91,16 +91,10 @@ internal static class StockReservations
         await StockService.ReserveAsync(tx, warehouse, lines, ct);
         var result = new JsonObject { ["id"] = id.ToString(), ["code"] = $"RES-{id:N}", ["status"] = "active",
             ["warehouseId"] = warehouse.ToString(), ["items"] = items };
-        await using var cmd = tx.CreateCommand("""
+        await tx.Sql("""
             insert into stock_reservation(tenant_id,company_uuid,id,warehouse_id,status,body,created_at)
             values ($1,$2,$3,$4,'active',$5::jsonb,$6)
-            """);
-        OperationReceipt.Scope(cmd, caller);
-        cmd.Parameters.AddWithValue(id);
-        cmd.Parameters.AddWithValue(warehouse);
-        cmd.Parameters.AddWithValue(result.ToJsonString());
-        cmd.Parameters.AddWithValue(tx.Now);
-        await cmd.ExecuteNonQueryAsync(ct);
+            """).ExecuteAsync([caller.TenantId, caller.CompanyUuid, id, warehouse, result.ToJsonString(), tx.Now], ct);
         await tx.AuditAsync("StockReservation", id, AuditRevType.Create, result.ToJsonString(), ct);
         return await receipt.FinishAsync(tx, result, ct, 201);
     }
@@ -110,12 +104,10 @@ internal static class StockReservations
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "stock.adjust", ct);
         var body = await GenericCrudEngine.ReadJsonObjectAsync(ctx, ct);
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var read = tx.CreateCommand("""
+        var read = tx.Sql("""
             select body from stock_reservation where tenant_id=$1 and company_uuid=$2 and id=$3 and deleted_at is null for update
             """);
-        OperationReceipt.Scope(read, caller);
-        read.Parameters.AddWithValue(id);
-        var json = await read.ExecuteScalarAsync(ct) as string ?? throw ProblemException.NotFound();
+        var json = await read.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, id], ct) as string ?? throw ProblemException.NotFound();
         var result = JsonNode.Parse(json)!.AsObject();
         var warehouse = OperationReceipt.Id(result, "warehouseId");
         await StockDocumentsEndpoints.CheckWarehouseAsync(tx, caller, warehouse, ct);
@@ -146,15 +138,10 @@ internal static class StockReservations
             throw ProblemException.Conflict("insufficient_stock", "Confira os saldos reservados.");
         var status = items.Values.All(i => OperationReceipt.Number(i, "remaining") == 0) ? "consumed" : "active";
         result["status"] = status;
-        await using var save = tx.CreateCommand("""
+        await tx.Sql("""
             update stock_reservation set status=$4,body=$5::jsonb
             where tenant_id=$1 and company_uuid=$2 and id=$3 and deleted_at is null
-            """);
-        OperationReceipt.Scope(save, caller);
-        save.Parameters.AddWithValue(id);
-        save.Parameters.AddWithValue(status);
-        save.Parameters.AddWithValue(result.ToJsonString());
-        await save.ExecuteNonQueryAsync(ct);
+            """).ExecuteAsync([caller.TenantId, caller.CompanyUuid, id, status, result.ToJsonString()], ct);
         await StockService.ReleaseAsync(tx, warehouse, lines, ct);
         var moved = await StockService.MoveLinesAsync(tx, warehouse, StockService.DirectionOut,
             new("internal_use", "stock_reservation", id), lines, false, ct);

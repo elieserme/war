@@ -1,6 +1,5 @@
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Security;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Finance;
 
@@ -42,89 +41,83 @@ public static partial class FinanceLedgerService
         var titleId = Guid.CreateVersion7();
         var total = Scale2(req.TotalAmount);
 
-        await using var batch = new NpgsqlBatch(tx.Connection, tx.Transaction);
+        var batch = new PgWriteBatch(tx);
 
-        var tCmd = new NpgsqlBatchCommand("""
+        batch.Add("""
             insert into financial_title (
                 company_uuid, id, number, code, kind, partner_id, description, category_id, store_id,
                 issue_date, competence_date, total_amount, paid_amount, status, document_number,
                 source_type, source_id, created_at, created_by, updated_at, updated_by)
             values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11, 0, 'open', $12, $13, $14, $15, $16, $15, $16)
-            """);
-        tCmd.Parameters.AddWithValue(tx.TenantId);
-        tCmd.Parameters.AddWithValue(titleId);
-        tCmd.Parameters.AddWithValue(number);
-        tCmd.Parameters.AddWithValue(code);
-        tCmd.Parameters.AddWithValue(req.Kind);
-        tCmd.Parameters.AddWithValue(req.PartnerId.HasValue ? (object)req.PartnerId.Value : DBNull.Value);
-        tCmd.Parameters.AddWithValue(req.Description.Length > 255 ? req.Description[..255] : req.Description);
-        tCmd.Parameters.AddWithValue(req.CategoryId);
-        tCmd.Parameters.AddWithValue(req.StoreId.HasValue ? (object)req.StoreId.Value : DBNull.Value);
-        tCmd.Parameters.AddWithValue(req.IssueDate);
-        tCmd.Parameters.AddWithValue(total);
-        tCmd.Parameters.AddWithValue((object?)req.DocumentNumber ?? DBNull.Value);
-        tCmd.Parameters.AddWithValue(req.SourceType);
-        tCmd.Parameters.AddWithValue(req.SourceId);
-        tCmd.Parameters.AddWithValue(tx.Now);
-        tCmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-        batch.BatchCommands.Add(tCmd);
+            """, [
+            tx.TenantId,
+            titleId,
+            number,
+            code,
+            req.Kind,
+            req.PartnerId.HasValue ? (object)req.PartnerId.Value : DBNull.Value,
+            req.Description.Length > 255 ? req.Description[..255] : req.Description,
+            req.CategoryId,
+            req.StoreId.HasValue ? (object)req.StoreId.Value : DBNull.Value,
+            req.IssueDate,
+            total,
+            req.DocumentNumber,
+            req.SourceType,
+            req.SourceId,
+            tx.Now,
+            tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId
+        ]);
 
         var count = checked((short)req.Installments.Length);
         for (short i = 0; i < count; i++)
         {
             var inst = req.Installments[i];
-            var iCmd = new NpgsqlBatchCommand("""
+            batch.Add("""
                 insert into financial_installment (
                     company_uuid, id, title_id, installment_number, installments_count, due_date, amount,
                     paid_amount, interest_amount, fine_amount, discount_amount, fee_amount, status,
                     payment_method_id, created_at, created_by, updated_at, updated_by)
                 values (public.core_company($1), $2, $3, $4, $5, $6, $7, 0, 0, 0, 0, 0, 'open', $8, $9, $10, $9, $10)
-                """);
-            iCmd.Parameters.AddWithValue(tx.TenantId);
-            iCmd.Parameters.AddWithValue(payment?.InstallmentId ?? Guid.CreateVersion7());
-            iCmd.Parameters.AddWithValue(titleId);
-            iCmd.Parameters.AddWithValue((short)(i + 1));
-            iCmd.Parameters.AddWithValue(count);
-            iCmd.Parameters.AddWithValue(inst.DueDate);
-            iCmd.Parameters.AddWithValue(Scale2(inst.Amount));
-            iCmd.Parameters.AddWithValue(inst.PaymentMethodId.HasValue ? (object)inst.PaymentMethodId.Value : DBNull.Value);
-            iCmd.Parameters.AddWithValue(tx.Now);
-            iCmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-            batch.BatchCommands.Add(iCmd);
+                """, [
+                tx.TenantId,
+                payment?.InstallmentId ?? Guid.CreateVersion7(),
+                titleId,
+                (short)(i + 1),
+                count,
+                inst.DueDate,
+                Scale2(inst.Amount),
+                inst.PaymentMethodId.HasValue ? (object)inst.PaymentMethodId.Value : DBNull.Value,
+                tx.Now,
+                tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId
+            ]);
         }
 
         // Preserve the open-to-paid transitions observed by audit and sync triggers.
         if (payment is not null)
         {
-            var installment = new NpgsqlBatchCommand("""
+            batch.Add("""
                 update active_financial_installment
                 set status = 'paid', paid_amount = amount, paid_at = $1, fee_amount = $2, updated_at = $3, updated_by = $4
                 where tenant_id = $5 and company_uuid = $6 and id = $7 and title_id = $8 and deleted_at is null
-                """);
-            installment.Parameters.AddWithValue(payment.PaidAt);
-            installment.Parameters.AddWithValue(payment.Fee);
-            installment.Parameters.AddWithValue(tx.Now);
-            installment.Parameters.AddWithValue(payment.Caller.UserId);
-            installment.Parameters.AddWithValue(payment.Caller.TenantId);
-            installment.Parameters.AddWithValue(payment.Caller.CompanyUuid);
-            installment.Parameters.AddWithValue(payment.InstallmentId);
-            installment.Parameters.AddWithValue(titleId);
-            batch.BatchCommands.Add(installment);
+                """, [
+                payment.PaidAt,
+                payment.Fee,
+                tx.Now,
+                payment.Caller.UserId,
+                payment.Caller.TenantId,
+                payment.Caller.CompanyUuid,
+                payment.InstallmentId,
+                titleId
+            ]);
 
-            var title = new NpgsqlBatchCommand("""
+            batch.Add("""
                 update active_financial_title
                 set status = 'paid', paid_amount = total_amount, updated_at = $1, updated_by = $2
                 where tenant_id = $3 and company_uuid = $4 and id = $5 and deleted_at is null
-                """);
-            title.Parameters.AddWithValue(tx.Now);
-            title.Parameters.AddWithValue(payment.Caller.UserId);
-            title.Parameters.AddWithValue(payment.Caller.TenantId);
-            title.Parameters.AddWithValue(payment.Caller.CompanyUuid);
-            title.Parameters.AddWithValue(titleId);
-            batch.BatchCommands.Add(title);
+                """, [tx.Now, payment.Caller.UserId, payment.Caller.TenantId, payment.Caller.CompanyUuid, titleId]);
         }
 
-        var affected = await batch.ExecuteNonQueryAsync(ct);
+        var affected = await batch.ExecuteAsync(ct);
         if (payment is not null && affected != 4)
             throw new InvalidOperationException("Immediate settlement did not update both records.");
         return titleId;

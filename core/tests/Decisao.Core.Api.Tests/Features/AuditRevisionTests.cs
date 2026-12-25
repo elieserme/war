@@ -54,9 +54,8 @@ public sealed class AuditRevisionTests(ApiFixture fixture)
         await using (var tx = await db.BeginWriteAsync(owner.CompanyId, Guid.Empty))
         {
             await tx.AuditAsync("TestEntity", Guid.CreateVersion7(), AuditRevType.Update, "{}", default);
-            await using var command = tx.CreateCommand(count + " and user_id is null");
-            command.Parameters.AddWithValue(owner.CompanyId);
-            Assert.True((long)(await command.ExecuteScalarAsync())! > 0);
+            var command = tx.Sql(count + " and user_id is null");
+            Assert.True((long)(await command.ExecuteScalarAsync([owner.CompanyId], CancellationToken.None))! > 0);
         }
         Assert.Equal(initial, await api.Scalar<long>(count, owner.CompanyId));
     }

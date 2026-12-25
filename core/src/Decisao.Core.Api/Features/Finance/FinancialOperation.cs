@@ -25,25 +25,16 @@ internal sealed class FinancialOperation(DbWriteTx tx, ITenantContext caller, Gu
         if (id is null) return null;
 
         // A separate statement gives a waiter a fresh READ COMMITTED snapshot after the lock.
-        await using (var gate = tx.CreateCommand("select pg_advisory_xact_lock(hashtextextended($1, 0))"))
-        {
-            gate.Parameters.AddWithValue($"finance:{caller.CompanyUuid}:{id}");
-            await gate.ExecuteNonQueryAsync(ct);
-        }
+        await tx.Sql("select pg_advisory_xact_lock(hashtextextended($1, 0))").ExecuteAsync([$"finance:{caller.CompanyUuid}:{id}"], ct);
 
-        await using var read = tx.CreateCommand("""
+        var read = tx.Sql("""
             select sha256(convert_to(jsonb_build_array($4::text, $5::jsonb)::text, 'UTF8')),
                    op.user_id, op.request_hash, op.body
             from (select 1) as input
             left join financial_operation op on op.tenant_id = $1 and op.company_uuid = $2
                 and op.id = $3 and op.deleted_at is null
             """);
-        read.Parameters.AddWithValue(caller.TenantId);
-        read.Parameters.AddWithValue(caller.CompanyUuid);
-        read.Parameters.AddWithValue(id.Value);
-        read.Parameters.AddWithValue(action);
-        read.Parameters.AddWithValue(body.ToJsonString());
-        await using var row = await read.ExecuteReaderAsync(ct);
+        await using var row = await read.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id.Value, action, body.ToJsonString()], cancellationToken: ct);
         await row.ReadAsync(ct);
         _hash = row.GetFieldValue<byte[]>(0);
         if (row.IsDBNull(1)) return null;
@@ -57,18 +48,10 @@ internal sealed class FinancialOperation(DbWriteTx tx, ITenantContext caller, Gu
         var json = JsonSerializer.Serialize(response, type);
         if (id.HasValue)
         {
-            await using var save = tx.CreateCommand("""
+            await tx.Sql("""
                 insert into financial_operation (tenant_id, company_uuid, id, user_id, request_hash, body, created_at)
                 values ($1, $2, $3, $4, $5, $6, $7)
-                """);
-            save.Parameters.AddWithValue(caller.TenantId);
-            save.Parameters.AddWithValue(caller.CompanyUuid);
-            save.Parameters.AddWithValue(id.Value);
-            save.Parameters.AddWithValue(caller.UserId);
-            save.Parameters.AddWithValue(_hash!);
-            save.Parameters.AddWithValue(json);
-            save.Parameters.AddWithValue(tx.Now);
-            await save.ExecuteNonQueryAsync(ct);
+                """).ExecuteAsync([caller.TenantId, caller.CompanyUuid, id.Value, caller.UserId, _hash!, json, tx.Now], ct);
         }
         await tx.CommitAsync(ct);
         return Results.Text(json, "application/json");

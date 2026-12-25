@@ -69,21 +69,15 @@ public static class CliCommands
         {
             await db.WriteGlobalAsync(async (conn, tx, ct) =>
             {
-                await using var check = new NpgsqlCommand("select 1 from public.platform_account where lower(email) = $1", conn, tx);
-                check.Parameters.AddWithValue(normalized);
-                if (await check.ExecuteScalarAsync(ct) is not null)
+                var check = conn.Sql("select 1 from public.platform_account where lower(email) = $1", tx);
+                if (await check.ExecuteScalarAsync([normalized], ct) is not null)
                     throw new InvalidOperationException("Já existe uma conta de plataforma com este e-mail.");
 
-                await using var ins = new NpgsqlCommand("""
+                var ins = conn.Sql("""
                     insert into public.platform_account (id, email, name, password_hash, role, status, created_at, updated_at)
                     values ($1, $2, $3, $4, 'operator', 'active', $5, $5)
-                    """, conn, tx);
-                ins.Parameters.AddWithValue(id);
-                ins.Parameters.AddWithValue(normalized);
-                ins.Parameters.AddWithValue(name.Trim());
-                ins.Parameters.AddWithValue(hash);
-                ins.Parameters.AddWithValue(DateTimeOffset.UtcNow);
-                await ins.ExecuteNonQueryAsync(ct);
+                    """, tx);
+                await ins.ExecuteAsync([id, normalized, name.Trim(), hash, DateTimeOffset.UtcNow], ct);
                 return id;
             });
         }

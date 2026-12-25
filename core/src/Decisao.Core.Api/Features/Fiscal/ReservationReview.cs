@@ -33,13 +33,11 @@ internal static partial class SignNfce
         {
             source = await LoadAsync(tx, caller, store, id, ct);
             if (source.Offline) throw InvalidTransition();
-            await using var signed = tx.CreateCommand("""
+            var signed = tx.Sql("""
                 select 1 from nfce_signature where tenant_id = $1 and company_uuid = $2 and store_id = $3
                     and document_id = $4 and deleted_at is null
                 """);
-            EstablishmentProfile.BindStore(signed, caller, store);
-            signed.Parameters.AddWithValue(id);
-            if (await signed.ExecuteScalarAsync(ct) != null) throw InvalidTransition();
+            if (await signed.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, store, id], ct) != null) throw InvalidTransition();
             await tx.CommitAsync(ct);
         }
 

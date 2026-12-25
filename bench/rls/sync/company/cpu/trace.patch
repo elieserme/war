@@ -1,0 +1,108 @@
+--- src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs
++++ src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs
+@@ -1,3 +1,4 @@
++using System.Diagnostics;
+ using System.Data.Common;
+ using System.Data;
+ using System.Globalization;
+@@ -39,7 +40,11 @@
+     CallerContext Caller,
+     IServiceProvider Services,
+     Guid[] Stores,
+-    bool Mobile);
++    bool Mobile)
++{
++    public long ProjectionTicks;
++    public long ProjectionBytes;
++}
+
+ public abstract class SyncEntity(string name, string permission)
+ {
+@@ -117,9 +122,13 @@
+         if (spec.Hooks is not null)
+             await spec.Hooks.PreloadAsync(s.Connection, s.Transaction, s.Caller, rows, ct);
+
++        var start = Stopwatch.GetTimestamp();
++        var bytes = GC.GetAllocatedBytesForCurrentThread();
+         var dict = new Dictionary<Guid, JsonNode?>(rows.Count);
+         foreach (var rec in rows)
+             dict[rec.Id!.Value] = GenericCrudEngine.PresentRecord(s.Caller, rec, s.Services);
++        s.ProjectionTicks += Stopwatch.GetTimestamp() - start;
++        s.ProjectionBytes += GC.GetAllocatedBytesForCurrentThread() - bytes;
+         return dict;
+     }
+
+@@ -380,6 +389,8 @@
+
+     private static async Task<IResult> GetChangesAsync(HttpContext ctx, DbSession db, AppSettings settings, CancellationToken ct)
+     {
++        var begin = Stopwatch.GetTimestamp();
++        var trace = new long[11];
+         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "products.read", ct);
+         var query = ctx.Request.Query;
+
+@@ -408,6 +419,7 @@
+         var cursor = SyncCursor.Decode(query["since"].FirstOrDefault(), scope);
+         var horizon = DateTime.UtcNow - SyncFeed.Settle;
+
++        trace[0] = Stopwatch.GetTimestamp() - begin;
+         var payload = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
+         {
+             await CheckDeviceQueryAsync(conn, null, caller, query, token);
+@@ -424,7 +436,9 @@
+             foreach (var group in allowed.Chunk(SyncFeed.PositionBatchSize))
+             {
+                 if (remaining == 0) break;
++                var positions = Stopwatch.GetTimestamp();
+                 var pages = await SyncFeed.ReadPositionsAsync(session, group, cursor, horizon, remaining + 1, token);
++                trace[1] += Stopwatch.GetTimestamp() - positions;
+                 for (var i = 0; i < group.Length && remaining > 0; i++)
+                 {
+                     var entity = group[i];
+@@ -437,7 +451,11 @@
+                     }
+                     if (page.Count == 0) continue;
+
++                    var present = Stopwatch.GetTimestamp();
+                     var views = await entity.PresentAsync(session, page.Select(p => p.Id).ToList(), token);
++                    trace[2] += Stopwatch.GetTimestamp() - present;
++                    var wrap = Stopwatch.GetTimestamp();
++                    var bytes = GC.GetAllocatedBytesForCurrentThread();
+                     cursor.Entities[entity.Name] = page[^1];
+                     foreach (var pos in page)
+                     {
+@@ -447,6 +465,8 @@
+                             remaining--;
+                         }
+                     }
++                    trace[4] += Stopwatch.GetTimestamp() - wrap;
++                    trace[7] += GC.GetAllocatedBytesForCurrentThread() - bytes;
+                 }
+             }
+
+@@ -502,6 +522,8 @@
+                 }
+             }
+
++            trace[3] = session.ProjectionTicks;
++            trace[6] = session.ProjectionBytes;
+             if (changes.Count != 0 || cursor.Checkpoint == null) cursor.Checkpoint = checkpoint;
+             await tx.CommitAsync(token);
+
+@@ -514,7 +536,15 @@
+             };
+         }, ct);
+
+-        return Results.Text(payload.ToJsonString(), "application/json");
++        var encode = Stopwatch.GetTimestamp();
++        var allocated = GC.GetAllocatedBytesForCurrentThread();
++        var json = payload.ToJsonString();
++        trace[5] = Stopwatch.GetTimestamp() - encode;
++        trace[8] = GC.GetAllocatedBytesForCurrentThread() - allocated;
++        trace[9] = Stopwatch.GetTimestamp() - begin;
++        trace[10] = Stopwatch.Frequency;
++        ctx.Response.Headers["X-Bench-CPU"] = string.Join(",", trace);
++        return Results.Text(json, "application/json");
+     }
+
+     // ---- GET /v1/sync/events

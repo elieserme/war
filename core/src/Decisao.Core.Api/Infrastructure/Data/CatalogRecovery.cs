@@ -10,12 +10,12 @@ internal static class CatalogRecovery
     public static async Task<bool> IsDeletedAsync(DbWriteTx tx, ITenantContext caller, ResourceSpec spec,
         Guid id, CancellationToken ct)
     {
-        await using var command = tx.CreateCommand($"""
-            select deleted_at is not null from {spec.Table} where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 for update
+        var command = tx.Sql($"""
+            select deleted_at is not null from {spec.Table} where tenant_id = $1 and company_uuid = $2
+              and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+              and id = $3 for update
             """);
-        command.Parameters.AddWithValue(caller.CompanyId);
-        command.Parameters.AddWithValue(id);
-        return await command.ExecuteScalarAsync(ct) is true;
+        return await command.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, id], ct) is true;
     }
 
     public static async Task SetDeletedAsync(DbWriteTx tx, ITenantContext caller, CrudRecord record,
@@ -31,17 +31,15 @@ internal static class CatalogRecovery
             await WriteWarehouseRevisionsAsync(tx, caller, warehouses, AuditRevType.Delete, ct);
         var next = deleted ? "now()" : "null";
         var expected = deleted ? "is null" : "is not null";
-        await using var command = tx.CreateCommand($"""
+        var command = tx.Sql($"""
             update {record.Spec.Table}
             set deleted_at = {next}, updated_by = $3, updated_at = now()
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 and deleted_at {expected}
+            where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+              and id = $2 and deleted_at {expected}
             """);
-        command.Parameters.AddWithValue(caller.CompanyId);
-        command.Parameters.AddWithValue(id);
-        command.Parameters.AddWithValue(caller.UserId);
         try
         {
-            if (await command.ExecuteNonQueryAsync(ct) != 1)
+            if (await command.ExecuteAsync([caller.CompanyId, id, caller.UserId], ct) != 1)
                 throw new DbConflictException();
         }
         catch (PostgresException e) when (e.SqlState.StartsWith("23", StringComparison.Ordinal))
@@ -57,15 +55,15 @@ internal static class CatalogRecovery
 
     private static async Task<List<Guid>> WarehouseIdsAsync(DbWriteTx tx, ITenantContext caller, Guid id, CancellationToken ct)
     {
-        await using var command = tx.CreateCommand("""
+        var command = tx.Sql("""
             select w.id from warehouse w
             join store s on s.company_uuid = w.company_uuid and s.id = w.store_id
-            where w.tenant_id = public.core_tenant($1) and w.company_uuid = public.core_company($1) and w.store_id = $2 and w.deleted_at is not distinct from s.deleted_at
+            where w.tenant_id = $1 and w.company_uuid = $2
+              and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+              and w.store_id = $3 and w.deleted_at is not distinct from s.deleted_at
             order by w.id for update of w
             """);
-        command.Parameters.AddWithValue(caller.CompanyId);
-        command.Parameters.AddWithValue(id);
-        await using var reader = await command.ExecuteReaderAsync(ct);
+        await using var reader = await command.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: ct);
         var ids = new List<Guid>();
         while (await reader.ReadAsync(ct))
             ids.Add(reader.GetGuid(0));

@@ -1,3 +1,4 @@
+using Decisao.Core.Api.Infrastructure.Data;
 using System.Net;
 using System.Text.Json;
 using Npgsql;
@@ -27,15 +28,15 @@ public sealed class MailOutbox(NpgsqlDataSource source, IMailer mailer, ILogger<
     {
         await using var conn = await source.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
-        await using var take = new NpgsqlCommand("""
+        var take = conn.Sql("""
             select id, to_email, template, payload, attempts from email_outbox
             where status = 'pending' and send_after <= now()
             order by send_after, created_at, id limit 1 for update skip locked
-            """, conn, tx);
+            """, tx);
         Guid id;
         string to, template, payload;
         int attempt;
-        await using (var r = await take.ExecuteReaderAsync(ct))
+        await using (var r = await take.ExecuteReaderAsync([], cancellationToken: ct))
         {
             if (!await r.ReadAsync(ct)) return false;
             id = r.GetGuid(0);
@@ -65,17 +66,18 @@ public sealed class MailOutbox(NpgsqlDataSource source, IMailer mailer, ILogger<
             logger.LogWarning("Mail {Id} attempt {Attempt} failed ({Kind})", id, attempt, failure);
         }
 
-        await using var finish = new NpgsqlCommand("""
+        var finish = conn.Sql("""
             update email_outbox set status = $2, attempts = attempts + 1, last_error = $3,
                 sent_at = case when $2 = 'sent' then now() end,
                 send_after = case when $2 = 'pending' then now() + $4 else send_after end
             where id = $1 and status = 'pending'
-            """, conn, tx);
-        finish.Parameters.AddWithValue(id);
-        finish.Parameters.AddWithValue(failure is null ? "sent" : attempt >= 5 ? "failed" : "pending");
-        finish.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Text, (object?)failure ?? DBNull.Value);
-        finish.Parameters.AddWithValue(TimeSpan.FromMinutes(1 << Math.Min(attempt - 1, 4)));
-        await finish.ExecuteNonQueryAsync(ct);
+            """, tx);
+        await finish.ExecuteAsync([
+            id,
+            failure is null ? "sent" : attempt >= 5 ? "failed" : "pending",
+            PgSql.Typed(NpgsqlTypes.NpgsqlDbType.Text, failure),
+            TimeSpan.FromMinutes(1 << Math.Min(attempt - 1, 4))
+        ], ct);
         await tx.CommitAsync(ct);
         return true;
     }

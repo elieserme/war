@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -161,16 +162,15 @@ public static partial class PlatformSupportFiscalEndpoints
             }
 
             var whereSql = where.Count > 0 ? "where " + string.Join(" and ", where) : string.Empty;
-            await using var cnt = new NpgsqlCommand($"select count(*) from contact_message t {whereSql}", conn);
-            foreach (var a in args) cnt.Parameters.AddWithValue(a);
-            var totalCount = (long)(await cnt.ExecuteScalarAsync(tok) ?? 0L);
+            var cnt = conn.Sql($"select count(*) from contact_message t {whereSql}");
+            var totalCount = (long)(await cnt.ExecuteScalarAsync([.. args], tok) ?? 0L);
 
             args.Add(page.Size);
             var lim = args.Count;
             args.Add(page.Offset);
             var off = args.Count;
 
-            await using var cmd = new NpgsqlCommand($"""
+            var cmd = conn.Sql($"""
                 select t.id, t.number, t.name, t.email, t.phone, t.subject, t.locale, t.status,
                        (select count(*) from contact_reply r where r.contact_id = t.id),
                        t.last_activity_at, t.replied_at, t.closed_at, t.created_at
@@ -178,11 +178,10 @@ public static partial class PlatformSupportFiscalEndpoints
                 {whereSql}
                 order by t.last_activity_at desc, t.number desc
                 limit ${lim} offset ${off}
-                """, conn);
-            foreach (var a in args) cmd.Parameters.AddWithValue(a);
+                """);
 
             var arr = new JsonArray();
-            await using var r = await cmd.ExecuteReaderAsync(tok);
+            await using var r = await cmd.ExecuteReaderAsync([.. args], cancellationToken: tok);
             while (await r.ReadAsync(tok))
             {
                 arr.Add((JsonNode)new JsonObject
@@ -222,14 +221,11 @@ public static partial class PlatformSupportFiscalEndpoints
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var sel = new NpgsqlCommand(
-                "select number, email, status from contact_message where id = $1 for update",
-                conn, tx);
-            sel.Parameters.AddWithValue(id);
+            var sel = conn.Sql("select number, email, status from contact_message where id = $1 for update", tx);
 
             long number;
             string email, status;
-            await using (var r = await sel.ExecuteReaderAsync(tok))
+            await using (var r = await sel.ExecuteReaderAsync([id], cancellationToken: tok))
             {
                 if (!await r.ReadAsync(tok))
                     throw ProblemException.NotFound("Mensagem de contato não encontrada.");
@@ -241,15 +237,12 @@ public static partial class PlatformSupportFiscalEndpoints
             if (status == "closed")
                 throw ProblemException.Conflict("contact_closed", "O contato já está encerrado.");
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update contact_message
                 set status = 'closed', closed_at = $1, closed_by = $2, updated_at = $1
                 where id = $3
-                """, conn, tx);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(caller.AccountId);
-            upd.Parameters.AddWithValue(id);
-            await upd.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await upd.ExecuteAsync([now, caller.AccountId, id], tok);
 
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "contact.closed", "contact_message", id.ToString(),
                 new JsonObject { ["number"] = number, ["email"] = email }, now, tok);
@@ -266,15 +259,12 @@ public static partial class PlatformSupportFiscalEndpoints
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var sel = new NpgsqlCommand(
-                "select number, email, status, replied_at from contact_message where id = $1 for update",
-                conn, tx);
-            sel.Parameters.AddWithValue(id);
+            var sel = conn.Sql("select number, email, status, replied_at from contact_message where id = $1 for update", tx);
 
             long number;
             string email, status;
             bool wasReplied;
-            await using (var r = await sel.ExecuteReaderAsync(tok))
+            await using (var r = await sel.ExecuteReaderAsync([id], cancellationToken: tok))
             {
                 if (!await r.ReadAsync(tok))
                     throw ProblemException.NotFound("Mensagem de contato não encontrada.");
@@ -287,15 +277,12 @@ public static partial class PlatformSupportFiscalEndpoints
             if (status != "closed")
                 throw ProblemException.Conflict("contact_not_closed", "O contato não está encerrado.");
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update contact_message
                 set status = $1, closed_at = null, closed_by = null, updated_at = $2
                 where id = $3
-                """, conn, tx);
-            upd.Parameters.AddWithValue(wasReplied ? "replied" : "open");
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(id);
-            await upd.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await upd.ExecuteAsync([wasReplied ? "replied" : "open", now, id], tok);
 
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "contact.reopened", "contact_message", id.ToString(),
                 new JsonObject { ["number"] = number, ["email"] = email }, now, tok);
@@ -326,14 +313,11 @@ public static partial class PlatformSupportFiscalEndpoints
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var sel = new NpgsqlCommand(
-                "select number, name, email, subject from contact_message where id = $1 for update",
-                conn, tx);
-            sel.Parameters.AddWithValue(id);
+            var sel = conn.Sql("select number, name, email, subject from contact_message where id = $1 for update", tx);
 
             long number;
             string senderName, senderEmail, subject;
-            await using (var r = await sel.ExecuteReaderAsync(tok))
+            await using (var r = await sel.ExecuteReaderAsync([id], cancellationToken: tok))
             {
                 if (!await r.ReadAsync(tok))
                     throw ProblemException.NotFound("Mensagem de contato não encontrada.");
@@ -343,30 +327,21 @@ public static partial class PlatformSupportFiscalEndpoints
                 subject = r.GetString(3);
             }
 
-            await using var accCmd = new NpgsqlCommand("select name from platform_account where id = $1", conn, tx);
-            accCmd.Parameters.AddWithValue(caller.AccountId);
-            var authorName = await accCmd.ExecuteScalarAsync(tok) as string ?? caller.Email;
+            var accCmd = conn.Sql("select name from platform_account where id = $1", tx);
+            var authorName = await accCmd.ExecuteScalarAsync([caller.AccountId], tok) as string ?? caller.Email;
 
-            await using var ins = new NpgsqlCommand("""
+            var ins = conn.Sql("""
                 insert into contact_reply (id, contact_id, account_id, author_name, body, created_at)
                 values ($1, $2, $3, $4, $5, $6)
-                """, conn, tx);
-            ins.Parameters.AddWithValue(Guid.CreateVersion7());
-            ins.Parameters.AddWithValue(id);
-            ins.Parameters.AddWithValue(caller.AccountId);
-            ins.Parameters.AddWithValue(authorName);
-            ins.Parameters.AddWithValue(trimmed);
-            ins.Parameters.AddWithValue(now);
-            await ins.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await ins.ExecuteAsync([Guid.CreateVersion7(), id, caller.AccountId, authorName, trimmed, now], tok);
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update contact_message
                 set status = 'replied', replied_at = $1, last_activity_at = $1, closed_at = null, closed_by = null, updated_at = $1
                 where id = $2
-                """, conn, tx);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(id);
-            await upd.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await upd.ExecuteAsync([now, id], tok);
 
             await PlatformShared.EnqueueMailAsync(conn, tx, null, senderEmail, "contact_reply", new JsonObject
             {
@@ -391,15 +366,14 @@ public static partial class PlatformSupportFiscalEndpoints
     private static async Task<JsonObject> LoadContactDetailAsync(NpgsqlConnection conn, Guid id, CancellationToken ct)
     {
         JsonObject? view = null;
-        await using (var cmd = new NpgsqlCommand("""
-            select id, number, name, email, phone, subject, message, locale, status, ip,
-                   last_activity_at, replied_at, closed_at, created_at
-            from contact_message
-            where id = $1
-            """, conn))
         {
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = conn.Sql("""
+                select id, number, name, email, phone, subject, message, locale, status, ip,
+                       last_activity_at, replied_at, closed_at, created_at
+                from contact_message
+                where id = $1
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([id], cancellationToken: ct);
             if (await r.ReadAsync(ct))
             {
                 view = new JsonObject
@@ -427,15 +401,14 @@ public static partial class PlatformSupportFiscalEndpoints
             throw ProblemException.NotFound("Mensagem de contato não encontrada.");
 
         var replies = new JsonArray();
-        await using (var rCmd = new NpgsqlCommand("""
-            select id, author_name, body, created_at
-            from contact_reply
-            where contact_id = $1
-            order by created_at asc, id asc
-            """, conn))
         {
-            rCmd.Parameters.AddWithValue(id);
-            await using var r = await rCmd.ExecuteReaderAsync(ct);
+            var rCmd = conn.Sql("""
+                select id, author_name, body, created_at
+                from contact_reply
+                where contact_id = $1
+                order by created_at asc, id asc
+                """);
+            await using var r = await rCmd.ExecuteReaderAsync([id], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 replies.Add((JsonNode)new JsonObject
@@ -517,16 +490,15 @@ public static partial class PlatformSupportFiscalEndpoints
             }
 
             var whereSql = where.Count > 0 ? "where " + string.Join(" and ", where) : string.Empty;
-            await using var cnt = new NpgsqlCommand($"select count(*) from support_ticket t join company c on c.id = t.company_id and c.company_uuid = t.company_uuid {whereSql}", conn);
-            foreach (var a in args) cnt.Parameters.AddWithValue(a);
-            var totalCount = (long)(await cnt.ExecuteScalarAsync(tok) ?? 0L);
+            var cnt = conn.Sql($"select count(*) from support_ticket t join company c on c.id = t.company_id and c.company_uuid = t.company_uuid {whereSql}");
+            var totalCount = (long)(await cnt.ExecuteScalarAsync([.. args], tok) ?? 0L);
 
             args.Add(page.Size);
             var lim = args.Count;
             args.Add(page.Offset);
             var off = args.Count;
 
-            await using var cmd = new NpgsqlCommand($"""
+            var cmd = conn.Sql($"""
                 select t.id, t.number, t.company_id, c.trade_name, t.user_id, u.name, u.email,
                        t.subject, t.category, t.status, t.opened_by, t.last_message_at,
                        (select m.author from support_message m where m.company_uuid = t.company_uuid and m.ticket_id = t.id order by m.created_at desc, m.id desc limit 1),
@@ -538,11 +510,10 @@ public static partial class PlatformSupportFiscalEndpoints
                 {whereSql}
                 order by t.last_message_at desc, t.number desc
                 limit ${lim} offset ${off}
-                """, conn);
-            foreach (var a in args) cmd.Parameters.AddWithValue(a);
+                """);
 
             var arr = new JsonArray();
-            await using var r = await cmd.ExecuteReaderAsync(tok);
+            await using var r = await cmd.ExecuteReaderAsync([.. args], cancellationToken: tok);
             while (await r.ReadAsync(tok))
                 arr.Add((JsonNode)ReadTicketSummary(r));
             return (arr, totalCount);
@@ -585,23 +556,20 @@ public static partial class PlatformSupportFiscalEndpoints
         var (companyExists, userInCompany, userEmail, userName, companyName) = await db.ReadGlobalAsync(async (conn, tok) =>
         {
             string? cName = null;
-            await using (var cCmd = new NpgsqlCommand("select trade_name from company where id = $1", conn))
             {
-                cCmd.Parameters.AddWithValue(msg.CompanyId);
-                cName = await cCmd.ExecuteScalarAsync(tok) as string;
+                var cCmd = conn.Sql("select trade_name from company where id = $1");
+                cName = await cCmd.ExecuteScalarAsync([msg.CompanyId], tok) as string;
             }
             if (cName is null)
                 return (false, false, (string?)null, (string?)null, (string?)null);
 
-            await using var uCmd = new NpgsqlCommand("""
+            var uCmd = conn.Sql("""
                 select u.email, u.name
                 from user_company uc
                 join custom_user u on u.id = uc.user_id
                 where uc.company_id = $1 and uc.user_id = $2
-                """, conn);
-            uCmd.Parameters.AddWithValue(msg.CompanyId);
-            uCmd.Parameters.AddWithValue(msg.UserId!.Value);
-            await using var r = await uCmd.ExecuteReaderAsync(tok);
+                """);
+            await using var r = await uCmd.ExecuteReaderAsync([msg.CompanyId, msg.UserId!.Value], cancellationToken: tok);
             if (!await r.ReadAsync(tok))
                 return (true, false, (string?)null, (string?)null, cName);
 
@@ -621,25 +589,25 @@ public static partial class PlatformSupportFiscalEndpoints
             await db.WriteGlobalAsync(async (conn, tx, tok) =>
             {
                 var now = DateTimeOffset.UtcNow;
-                await using var accCmd = new NpgsqlCommand("select name from platform_account where id = $1", conn, tx);
-                accCmd.Parameters.AddWithValue(caller.AccountId);
-                var authorName = await accCmd.ExecuteScalarAsync(tok) as string ?? caller.Email;
+                var accCmd = conn.Sql("select name from platform_account where id = $1", tx);
+                var authorName = await accCmd.ExecuteScalarAsync([caller.AccountId], tok) as string ?? caller.Email;
 
-                await using var tCmd = new NpgsqlCommand("""
+                var tCmd = conn.Sql("""
                     insert into support_ticket (
                         id, company_id, user_id, subject, category, status, opened_by, account_id,
                         last_message_at, created_at, updated_at)
                     values ($1, $2, $3, $4, $5, 'waiting_user', 'operator', $6, $7, $7, $7)
                     returning number
-                    """, conn, tx);
-                tCmd.Parameters.AddWithValue(ticketId);
-                tCmd.Parameters.AddWithValue(msg.CompanyId);
-                tCmd.Parameters.AddWithValue(msg.UserId!.Value);
-                tCmd.Parameters.AddWithValue(msg.Subject.Trim());
-                tCmd.Parameters.AddWithValue(msg.Category);
-                tCmd.Parameters.AddWithValue(caller.AccountId);
-                tCmd.Parameters.AddWithValue(now);
-                var number = (long)(await tCmd.ExecuteScalarAsync(tok) ?? 0L);
+                    """, tx);
+                var number = (long)(await tCmd.ExecuteScalarAsync([
+                    ticketId,
+                    msg.CompanyId,
+                    msg.UserId!.Value,
+                    msg.Subject.Trim(),
+                    msg.Category,
+                    caller.AccountId,
+                    now
+                ], tok) ?? 0L);
 
                 await InsertTicketMessageAsync(conn, tx, ticketId, "operator", null, caller.AccountId, authorName, msg.Body.Trim(), storedFiles, now, tok);
 
@@ -679,9 +647,8 @@ public static partial class PlatformSupportFiscalEndpoints
 
         var companyId = await db.ReadGlobalAsync(async (conn, tok) =>
         {
-            await using var cmd = new NpgsqlCommand("select company_id from support_ticket where id = $1", conn);
-            cmd.Parameters.AddWithValue(id);
-            return await cmd.ExecuteScalarAsync(tok) as string;
+            var cmd = conn.Sql("select company_id from support_ticket where id = $1");
+            return await cmd.ExecuteScalarAsync([id], tok) as string;
         }, ct) ?? throw ProblemException.NotFound("Chamado de suporte não encontrado.");
 
         var storedFiles = await StoreTicketFilesAsync(storage, companyId, id, msg.Files, ct);
@@ -690,20 +657,19 @@ public static partial class PlatformSupportFiscalEndpoints
             await db.WriteGlobalAsync(async (conn, tx, tok) =>
             {
                 var now = DateTimeOffset.UtcNow;
-                await using var sel = new NpgsqlCommand("""
+                var sel = conn.Sql("""
                     select t.number, t.company_id, c.trade_name, t.subject, t.category, u.email, u.name
                     from support_ticket t
                     join company c on c.id = t.company_id and c.company_uuid = t.company_uuid
                     left join custom_user u on u.id = t.user_id
                     where t.id = $1
                     for update of t
-                    """, conn, tx);
-                sel.Parameters.AddWithValue(id);
+                    """, tx);
 
                 long number;
                 string cId, cName, subject, category;
                 string? uEmail, uName;
-                await using (var r = await sel.ExecuteReaderAsync(tok))
+                await using (var r = await sel.ExecuteReaderAsync([id], cancellationToken: tok))
                 {
                     if (!await r.ReadAsync(tok))
                         throw ProblemException.NotFound("Chamado de suporte não encontrado.");
@@ -716,18 +682,15 @@ public static partial class PlatformSupportFiscalEndpoints
                     uName = r.IsDBNull(6) ? null : r.GetString(6);
                 }
 
-                await using var accCmd = new NpgsqlCommand("select name from platform_account where id = $1", conn, tx);
-                accCmd.Parameters.AddWithValue(caller.AccountId);
-                var authorName = await accCmd.ExecuteScalarAsync(tok) as string ?? caller.Email;
+                var accCmd = conn.Sql("select name from platform_account where id = $1", tx);
+                var authorName = await accCmd.ExecuteScalarAsync([caller.AccountId], tok) as string ?? caller.Email;
 
-                await using var upd = new NpgsqlCommand("""
+                var upd = conn.Sql("""
                     update support_ticket
                     set status = 'waiting_user', closed_at = null, closed_by = null, last_message_at = $1, updated_at = $1
                     where id = $2
-                    """, conn, tx);
-                upd.Parameters.AddWithValue(now);
-                upd.Parameters.AddWithValue(id);
-                await upd.ExecuteNonQueryAsync(tok);
+                    """, tx);
+                await upd.ExecuteAsync([now, id], tok);
 
                 await InsertTicketMessageAsync(conn, tx, id, "operator", null, caller.AccountId, authorName, msg.Body.Trim(), storedFiles, now, tok);
 
@@ -766,20 +729,19 @@ public static partial class PlatformSupportFiscalEndpoints
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var sel = new NpgsqlCommand("""
+            var sel = conn.Sql("""
                 select t.number, t.company_id, c.trade_name, t.subject, t.category, t.status, u.email, u.name
                 from support_ticket t
                 join company c on c.id = t.company_id and c.company_uuid = t.company_uuid
                 left join custom_user u on u.id = t.user_id
                 where t.id = $1
                 for update of t
-                """, conn, tx);
-            sel.Parameters.AddWithValue(id);
+                """, tx);
 
             long number;
             string cId, cName, subject, category, status;
             string? uEmail, uName;
-            await using (var r = await sel.ExecuteReaderAsync(tok))
+            await using (var r = await sel.ExecuteReaderAsync([id], cancellationToken: tok))
             {
                 if (!await r.ReadAsync(tok))
                     throw ProblemException.NotFound("Chamado de suporte não encontrado.");
@@ -796,15 +758,12 @@ public static partial class PlatformSupportFiscalEndpoints
             if (status == "closed")
                 throw ProblemException.Conflict("ticket_closed", "O chamado já está encerrado.");
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update support_ticket
                 set status = 'closed', closed_at = $1, closed_by = $2, updated_at = $1
                 where id = $3
-                """, conn, tx);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(caller.AccountId);
-            upd.Parameters.AddWithValue(id);
-            await upd.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await upd.ExecuteAsync([now, caller.AccountId, id], tok);
 
             if (!string.IsNullOrEmpty(uEmail))
             {
@@ -1001,37 +960,31 @@ public static partial class PlatformSupportFiscalEndpoints
         CancellationToken ct)
     {
         var msgId = Guid.CreateVersion7();
-        await using (var cmd = new NpgsqlCommand("""
-            insert into support_message (id, ticket_id, author, user_id, account_id, author_name, body, created_at)
-            values ($1, $2, $3, $4, $5, $6, $7, $8)
-            """, conn, tx))
         {
-            cmd.Parameters.AddWithValue(msgId);
-            cmd.Parameters.AddWithValue(ticketId);
-            cmd.Parameters.AddWithValue(author);
-            cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)userId ?? DBNull.Value });
-            cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)accountId ?? DBNull.Value });
-            cmd.Parameters.AddWithValue(authorName);
-            cmd.Parameters.AddWithValue(body);
-            cmd.Parameters.AddWithValue(now);
-            await cmd.ExecuteNonQueryAsync(ct);
+            var cmd = conn.Sql("""
+                insert into support_message (id, ticket_id, author, user_id, account_id, author_name, body, created_at)
+                values ($1, $2, $3, $4, $5, $6, $7, $8)
+                """, tx);
+            await cmd.ExecuteAsync([
+                msgId,
+                ticketId,
+                author,
+                PgSql.Typed(NpgsqlDbType.Uuid, userId),
+                PgSql.Typed(NpgsqlDbType.Uuid, accountId),
+                authorName,
+                body,
+                now
+            ], ct);
         }
 
         var position = 0;
         foreach (var f in files)
         {
-            await using var aCmd = new NpgsqlCommand("""
+            var aCmd = conn.Sql("""
                 insert into support_attachment (id, message_id, file_name, content_type, size_bytes, storage_key, created_at)
                 values ($1, $2, $3, $4, $5, $6, $7)
-                """, conn, tx);
-            aCmd.Parameters.AddWithValue(f.Id);
-            aCmd.Parameters.AddWithValue(msgId);
-            aCmd.Parameters.AddWithValue(f.Name);
-            aCmd.Parameters.AddWithValue(f.ContentType);
-            aCmd.Parameters.AddWithValue(f.Size);
-            aCmd.Parameters.AddWithValue(f.Key);
-            aCmd.Parameters.AddWithValue(now.AddTicks(10 * position++));
-            await aCmd.ExecuteNonQueryAsync(ct);
+                """, tx);
+            await aCmd.ExecuteAsync([f.Id, msgId, f.Name, f.ContentType, f.Size, f.Key, now.AddTicks(10 * position++)], ct);
         }
     }
 
@@ -1059,7 +1012,7 @@ public static partial class PlatformSupportFiscalEndpoints
         };
     }
 
-    private static JsonObject ReadTicketSummary(NpgsqlDataReader r)
+    private static JsonObject ReadTicketSummary(DbDataReader r)
     {
         var closedAt = r.IsDBNull(15) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(15);
         JsonObject? userObj = r.IsDBNull(4) ? null : new JsonObject
@@ -1097,23 +1050,24 @@ public static partial class PlatformSupportFiscalEndpoints
         CancellationToken ct, CallerContext? caller = null)
     {
         JsonObject? view = null;
-        await using (var cmd = new NpgsqlCommand("""
-            select t.id, t.number, t.company_id, c.trade_name, t.user_id, u.name, u.email,
-                   t.subject, t.category, t.status, t.opened_by, t.last_message_at,
-                   (select m.author from support_message m where m.company_uuid = t.company_uuid and m.ticket_id = t.id order by m.created_at desc, m.id desc limit 1),
-                   (select count(*) from support_message m where m.company_uuid = t.company_uuid and m.ticket_id = t.id),
-                   t.created_at, t.closed_at
-            from support_ticket t
-            join company c on c.id = t.company_id and c.company_uuid = t.company_uuid
-            left join custom_user u on u.id = t.user_id
-            where t.id = $1 and ($2::text is null or (t.company_id = $2 and t.tenant_id = public.core_tenant($2) and t.company_uuid = public.core_company($2)))
-                and ($3::uuid is null or t.user_id = $3)
-            """, conn))
         {
-            cmd.Parameters.AddWithValue(id);
-            cmd.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)caller?.CompanyId ?? DBNull.Value);
-            cmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, caller is null || caller.Can("support.manage") ? DBNull.Value : (object)caller.UserId);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = conn.Sql("""
+                select t.id, t.number, t.company_id, c.trade_name, t.user_id, u.name, u.email,
+                       t.subject, t.category, t.status, t.opened_by, t.last_message_at,
+                       (select m.author from support_message m where m.company_uuid = t.company_uuid and m.ticket_id = t.id order by m.created_at desc, m.id desc limit 1),
+                       (select count(*) from support_message m where m.company_uuid = t.company_uuid and m.ticket_id = t.id),
+                       t.created_at, t.closed_at
+                from support_ticket t
+                join company c on c.id = t.company_id and c.company_uuid = t.company_uuid
+                left join custom_user u on u.id = t.user_id
+                where t.id = $1 and ($2::text is null or (t.company_id = $2 and (t.tenant_id, t.company_uuid) = (select tenant_id, company_uuid from public.company where id = $2 and deleted_at is null)))
+                    and ($3::uuid is null or t.user_id = $3)
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([
+                id,
+                PgSql.Typed(NpgsqlDbType.Text, caller?.CompanyId),
+                PgSql.Typed(NpgsqlDbType.Uuid, caller is null || caller.Can("support.manage") ? DBNull.Value : (object)caller.UserId)
+            ], cancellationToken: ct);
             if (await r.ReadAsync(ct))
                 view = ReadTicketSummary(r);
         }
@@ -1122,17 +1076,18 @@ public static partial class PlatformSupportFiscalEndpoints
             throw ProblemException.NotFound("Chamado de suporte não encontrado.");
 
         var msgList = new List<(Guid MsgId, JsonObject Obj)>();
-        await using (var mCmd = new NpgsqlCommand("""
-            select id, author, author_name, body, created_at
-            from support_message
-            where ticket_id = $1 and ($2::uuid is null or (tenant_id = $3 and company_uuid = $2))
-            order by created_at asc, id asc
-            """, conn))
         {
-            mCmd.Parameters.AddWithValue(id);
-            mCmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)caller?.CompanyUuid ?? DBNull.Value);
-            mCmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)caller?.TenantId ?? DBNull.Value);
-            await using var r = await mCmd.ExecuteReaderAsync(ct);
+            var mCmd = conn.Sql("""
+                select id, author, author_name, body, created_at
+                from support_message
+                where ticket_id = $1 and ($2::uuid is null or (tenant_id = $3 and company_uuid = $2))
+                order by created_at asc, id asc
+                """);
+            await using var r = await mCmd.ExecuteReaderAsync([
+                id,
+                PgSql.Typed(NpgsqlDbType.Uuid, caller?.CompanyUuid),
+                PgSql.Typed(NpgsqlDbType.Uuid, caller?.TenantId)
+            ], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 var mid = r.GetGuid(0);
@@ -1152,16 +1107,17 @@ public static partial class PlatformSupportFiscalEndpoints
         {
             var ttl = TimeSpan.FromSeconds(Math.Max(settings.S3PresignTtlSeconds, 60));
             var msgMap = msgList.ToDictionary(x => x.MsgId, x => (JsonArray)x.Obj["attachments"]!);
-            await using var aCmd = new NpgsqlCommand("""
+            var aCmd = conn.Sql("""
                 select id, message_id, file_name, content_type, size_bytes, storage_key
                 from support_attachment
                 where message_id = any($1) and ($2::uuid is null or (tenant_id = $3 and company_uuid = $2))
                 order by created_at asc, id asc
-                """, conn);
-            aCmd.Parameters.AddWithValue(msgMap.Keys.ToArray());
-            aCmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)caller?.CompanyUuid ?? DBNull.Value);
-            aCmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)caller?.TenantId ?? DBNull.Value);
-            await using var r = await aCmd.ExecuteReaderAsync(ct);
+                """);
+            await using var r = await aCmd.ExecuteReaderAsync([
+                msgMap.Keys.ToArray(),
+                PgSql.Typed(NpgsqlDbType.Uuid, caller?.CompanyUuid),
+                PgSql.Typed(NpgsqlDbType.Uuid, caller?.TenantId)
+            ], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 var mid = r.GetGuid(1);
@@ -1299,7 +1255,7 @@ public static partial class PlatformSupportFiscalEndpoints
             var validFrom = DateTimeOffset.Parse(summary.ValidFrom!, CultureInfo.InvariantCulture);
             var validUntil = DateTimeOffset.Parse(summary.ValidUntil!, CultureInfo.InvariantCulture);
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update platform_fiscal_settings
                 set certificate_subject = $1,
                     certificate_cnpj = $2,
@@ -1313,17 +1269,18 @@ public static partial class PlatformSupportFiscalEndpoints
                     updated_at = $8,
                     updated_by = $9
                 where id = 1
-                """, conn, tx);
-            upd.Parameters.AddWithValue((object?)summary.Subject ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)summary.Cnpj ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)summary.Issuer ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)summary.Serial ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)summary.Thumbprint ?? DBNull.Value);
-            upd.Parameters.AddWithValue(validFrom);
-            upd.Parameters.AddWithValue(validUntil);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(caller.AccountId);
-            await upd.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await upd.ExecuteAsync([
+                summary.Subject,
+                summary.Cnpj,
+                summary.Issuer,
+                summary.Serial,
+                summary.Thumbprint,
+                validFrom,
+                validUntil,
+                now,
+                caller.AccountId
+            ], tok);
 
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "fiscal.certificate_uploaded", "platform_fiscal_settings", "1",
                 new JsonObject
@@ -1350,7 +1307,7 @@ public static partial class PlatformSupportFiscalEndpoints
             var now = DateTimeOffset.UtcNow;
             await PlatformFiscalLogic.LockSettingsAsync(conn, tx, tok);
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update platform_fiscal_settings
                 set certificate_subject = null,
                     certificate_cnpj = null,
@@ -1364,10 +1321,8 @@ public static partial class PlatformSupportFiscalEndpoints
                     updated_at = $1,
                     updated_by = $2
                 where id = 1
-                """, conn, tx);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(caller.AccountId);
-            await upd.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await upd.ExecuteAsync([now, caller.AccountId], tok);
 
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "fiscal.certificate_removed", "platform_fiscal_settings", "1", null, now, tok);
             return true;
@@ -1417,16 +1372,15 @@ public static partial class PlatformSupportFiscalEndpoints
             }
 
             var whereSql = where.Count > 0 ? "where " + string.Join(" and ", where) : string.Empty;
-            await using var cnt = new NpgsqlCommand($"select count(*) from platform_fiscal_document {whereSql}", conn);
-            foreach (var a in args) cnt.Parameters.AddWithValue(a);
-            var totalCount = (long)(await cnt.ExecuteScalarAsync(tok) ?? 0L);
+            var cnt = conn.Sql($"select count(*) from platform_fiscal_document {whereSql}");
+            var totalCount = (long)(await cnt.ExecuteScalarAsync([.. args], tok) ?? 0L);
 
             args.Add(page.Size);
             var lim = args.Count;
             args.Add(page.Offset);
             var off = args.Count;
 
-            await using var cmd = new NpgsqlCommand($"""
+            var cmd = conn.Sql($"""
                 select id, company_id, invoice_id, invoice_number, kind, environment, status, series, number,
                        access_key, verification_code, link_url, customer_name, amount, messages::text,
                        issued_at, authorized_at, cancel_reason, cancelled_at, created_at
@@ -1434,11 +1388,10 @@ public static partial class PlatformSupportFiscalEndpoints
                 {whereSql}
                 order by created_at desc, id desc
                 limit ${lim} offset ${off}
-                """, conn);
-            foreach (var a in args) cmd.Parameters.AddWithValue(a);
+                """);
 
             var arr = new JsonArray();
-            await using var r = await cmd.ExecuteReaderAsync(tok);
+            await using var r = await cmd.ExecuteReaderAsync([.. args], cancellationToken: tok);
             while (await r.ReadAsync(tok))
                 arr.Add((JsonNode)PlatformFiscalLogic.ReadDocumentView(r));
             return (arr, totalCount);
@@ -1473,14 +1426,11 @@ public static partial class PlatformSupportFiscalEndpoints
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var sel = new NpgsqlCommand(
-                "select status, invoice_id from platform_fiscal_document where id = $1 for update",
-                conn, tx);
-            sel.Parameters.AddWithValue(id);
+            var sel = conn.Sql("select status, invoice_id from platform_fiscal_document where id = $1 for update", tx);
 
             string status;
             Guid invoiceId;
-            await using (var r = await sel.ExecuteReaderAsync(tok))
+            await using (var r = await sel.ExecuteReaderAsync([id], cancellationToken: tok))
             {
                 if (!await r.ReadAsync(tok))
                     throw ProblemException.NotFound("Documento fiscal não encontrado.");
@@ -1491,7 +1441,7 @@ public static partial class PlatformSupportFiscalEndpoints
             if (status != "authorized")
                 throw ProblemException.Conflict("invalid_status", "Somente uma nota autorizada pode ser cancelada.");
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update platform_fiscal_document
                 set status = 'cancelled',
                     cancel_reason = $1,
@@ -1501,12 +1451,8 @@ public static partial class PlatformSupportFiscalEndpoints
                     updated_at = $2,
                     updated_by = $3
                 where id = $4
-                """, conn, tx);
-            upd.Parameters.AddWithValue(reason);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(caller.AccountId);
-            upd.Parameters.AddWithValue(id);
-            await upd.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await upd.ExecuteAsync([reason, now, caller.AccountId, id], tok);
 
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "fiscal.invoice_nfse_cancelled", "invoice", invoiceId.ToString(),
                 new JsonObject { ["document"] = id.ToString(), ["reason"] = reason }, now, tok);
@@ -1562,15 +1508,14 @@ public static partial class PlatformSupportFiscalEndpoints
 
         var doc = await db.ReadGlobalAsync(async (conn, tok) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select d.id, d.kind, d.status, d.number, d.invoice_number, d.customer_name, d.amount,
                        d.xml_path, d.pdf_path, s.legal_name, s.cnpj
                 from platform_fiscal_document d
                 left join platform_fiscal_settings s on s.id = 1
                 where d.id = $1
-                """, conn);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(tok);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([id], cancellationToken: tok);
             if (!await r.ReadAsync(tok))
                 throw ProblemException.NotFound("Documento fiscal não encontrado.");
 
@@ -1608,10 +1553,7 @@ public static partial class PlatformSupportFiscalEndpoints
                 await storage.PutAsync(path, pdfBytes, "application/pdf", "private, max-age=86400", ct);
                 await db.WriteGlobalAsync(async (conn, tx, tok) =>
                 {
-                    await using var upd = new NpgsqlCommand("update platform_fiscal_document set pdf_path = $1 where id = $2", conn, tx);
-                    upd.Parameters.AddWithValue(path);
-                    upd.Parameters.AddWithValue(doc.Id);
-                    await upd.ExecuteNonQueryAsync(tok);
+                    await conn.Sql("update platform_fiscal_document set pdf_path = $1 where id = $2", tx).ExecuteAsync([path, doc.Id], tok);
                     return true;
                 }, ct);
             }
@@ -1646,20 +1588,20 @@ public static partial class PlatformSupportFiscalEndpoints
         {
             var view = new JsonObject { ["month"] = PlatformShared.MonthText(start) };
 
-            await using (var cmd = new NpgsqlCommand("""
-                select count(*),
-                       count(*) filter (where c.status = 'suspended'),
-                       count(*) filter (where s.company_id is null),
-                       count(*) filter (where s.status = 'trialing'),
-                       count(*) filter (where s.status = 'active'),
-                       count(*) filter (where s.status = 'past_due'),
-                       count(*) filter (where s.status = 'read_only'),
-                       count(*) filter (where s.status = 'canceled')
-                from company c
-                left join subscription s on s.tenant_id = c.tenant_id
-                """, conn))
             {
-                await using var r = await cmd.ExecuteReaderAsync(tok);
+                var cmd = conn.Sql("""
+                    select count(*),
+                           count(*) filter (where c.status = 'suspended'),
+                           count(*) filter (where s.company_id is null),
+                           count(*) filter (where s.status = 'trialing'),
+                           count(*) filter (where s.status = 'active'),
+                           count(*) filter (where s.status = 'past_due'),
+                           count(*) filter (where s.status = 'read_only'),
+                           count(*) filter (where s.status = 'canceled')
+                    from company c
+                    left join subscription s on s.tenant_id = c.tenant_id
+                    """);
+                await using var r = await cmd.ExecuteReaderAsync([], cancellationToken: tok);
                 await r.ReadAsync(tok);
                 view["companies"] = new JsonObject
                 {
@@ -1674,29 +1616,27 @@ public static partial class PlatformSupportFiscalEndpoints
                 };
             }
 
-            await using (var cmd = new NpgsqlCommand($"""
-                select coalesce(sum({EffectivePriceSql}), 0), count(*)
-                from subscription s
-                join plan p on p.id = s.plan_id
-                where {PayingSql}
-                """, conn))
             {
-                await using var r = await cmd.ExecuteReaderAsync(tok);
+                var cmd = conn.Sql($"""
+                    select coalesce(sum({EffectivePriceSql}), 0), count(*)
+                    from subscription s
+                    join plan p on p.id = s.plan_id
+                    where {PayingSql}
+                    """);
+                await using var r = await cmd.ExecuteReaderAsync([], cancellationToken: tok);
                 await r.ReadAsync(tok);
                 view["mrr"] = PlatformShared.FormatMoney(r.GetDecimal(0));
                 view["payingCompanies"] = r.GetInt64(1);
             }
 
-            await using (var cmd = new NpgsqlCommand("""
-                select
-                    coalesce((select sum(paid_amount) from invoice where paid_at >= $1 and paid_at < $2), 0),
-                    coalesce((select sum(amount) from invoice_refund where created_at >= $1 and created_at < $2), 0),
-                    coalesce((select sum(amount) from partner_commission where created_at >= $1 and created_at < $2), 0)
-                """, conn))
             {
-                cmd.Parameters.AddWithValue(start);
-                cmd.Parameters.AddWithValue(end);
-                await using var r = await cmd.ExecuteReaderAsync(tok);
+                var cmd = conn.Sql("""
+                    select
+                        coalesce((select sum(paid_amount) from invoice where paid_at >= $1 and paid_at < $2), 0),
+                        coalesce((select sum(amount) from invoice_refund where created_at >= $1 and created_at < $2), 0),
+                        coalesce((select sum(amount) from partner_commission where created_at >= $1 and created_at < $2), 0)
+                    """);
+                await using var r = await cmd.ExecuteReaderAsync([start, end], cancellationToken: tok);
                 await r.ReadAsync(tok);
                 var received = r.GetDecimal(0);
                 var refunded = r.GetDecimal(1);
@@ -1710,20 +1650,18 @@ public static partial class PlatformSupportFiscalEndpoints
                 };
             }
 
-            await using (var cmd = new NpgsqlCommand("""
-                select
-                    (select count(*) from company where created_at >= $1 and created_at < $2),
-                    (select count(*) from subscription where trial_ends_at >= $1 and trial_ends_at < least($2, now())),
-                    (select count(*) from subscription s
-                     where s.trial_ends_at >= $1 and s.trial_ends_at < least($2, now())
-                       and exists (select 1 from invoice i where i.company_id = s.company_id and i.paid_amount > 0)),
-                    (select count(*) from company_deletion where deleted_at >= $1 and deleted_at < $2)
-                    + (select count(*) from subscription where status = 'canceled' and updated_at >= $1 and updated_at < $2)
-                """, conn))
             {
-                cmd.Parameters.AddWithValue(start);
-                cmd.Parameters.AddWithValue(end);
-                await using var r = await cmd.ExecuteReaderAsync(tok);
+                var cmd = conn.Sql("""
+                    select
+                        (select count(*) from company where created_at >= $1 and created_at < $2),
+                        (select count(*) from subscription where trial_ends_at >= $1 and trial_ends_at < least($2, now())),
+                        (select count(*) from subscription s
+                         where s.trial_ends_at >= $1 and s.trial_ends_at < least($2, now())
+                           and exists (select 1 from invoice i where i.company_id = s.company_id and i.paid_amount > 0)),
+                        (select count(*) from company_deletion where deleted_at >= $1 and deleted_at < $2)
+                        + (select count(*) from subscription where status = 'canceled' and updated_at >= $1 and updated_at < $2)
+                    """);
+                await using var r = await cmd.ExecuteReaderAsync([start, end], cancellationToken: tok);
                 await r.ReadAsync(tok);
                 var signups = r.GetInt64(0);
                 var ended = r.GetInt64(1);
@@ -1739,13 +1677,13 @@ public static partial class PlatformSupportFiscalEndpoints
                 view["cancellations"] = cancellations;
             }
 
-            await using (var cmd = new NpgsqlCommand("""
-                select count(distinct company_id), coalesce(sum(total), 0)
-                from invoice
-                where status = 'open' and due_at < now()
-                """, conn))
             {
-                await using var r = await cmd.ExecuteReaderAsync(tok);
+                var cmd = conn.Sql("""
+                    select count(distinct company_id), coalesce(sum(total), 0)
+                    from invoice
+                    where status = 'open' and due_at < now()
+                    """);
+                await using var r = await cmd.ExecuteReaderAsync([], cancellationToken: tok);
                 await r.ReadAsync(tok);
                 view["overdue"] = new JsonObject
                 {
@@ -1797,27 +1735,25 @@ public static partial class PlatformSupportFiscalEndpoints
             }
 
             var whereSql = where.Count > 0 ? "where " + string.Join(" and ", where) : string.Empty;
-            await using var cnt = new NpgsqlCommand($"select count(*) from platform_audit l {whereSql}", conn);
-            foreach (var a in args) cnt.Parameters.AddWithValue(a);
-            var totalCount = (long)(await cnt.ExecuteScalarAsync(tok) ?? 0L);
+            var cnt = conn.Sql($"select count(*) from platform_audit l {whereSql}");
+            var totalCount = (long)(await cnt.ExecuteScalarAsync([.. args], tok) ?? 0L);
 
             args.Add(page.Size);
             var lim = args.Count;
             args.Add(page.Offset);
             var off = args.Count;
 
-            await using var cmd = new NpgsqlCommand($"""
+            var cmd = conn.Sql($"""
                 select l.id, l.account_id, a.name, a.email, l.action, l.target_type, l.target_id, l.data::text, l.ip, l.created_at
                 from platform_audit l
                 left join platform_account a on a.id = l.account_id
                 {whereSql}
                 order by l.created_at desc, l.id desc
                 limit ${lim} offset ${off}
-                """, conn);
-            foreach (var a in args) cmd.Parameters.AddWithValue(a);
+                """);
 
             var arr = new JsonArray();
-            await using var r = await cmd.ExecuteReaderAsync(tok);
+            await using var r = await cmd.ExecuteReaderAsync([.. args], cancellationToken: tok);
             while (await r.ReadAsync(tok))
             {
                 JsonNode? dataNode = null;
@@ -1971,15 +1907,9 @@ public static partial class PlatformSupportFiscalEndpoints
         var sums = new decimal[cols.Length];
         var rows = await db.ReadGlobalAsync(async (conn, tok) =>
         {
-            await using var cmd = new NpgsqlCommand(report.Sql, conn);
-            if (report.Ranged)
-            {
-                cmd.Parameters.AddWithValue(from);
-                cmd.Parameters.AddWithValue(PlatformShared.AddSaoPauloMonths(to, 1));
-            }
-
+            object?[] args = report.Ranged ? [from, PlatformShared.AddSaoPauloMonths(to, 1)] : [];
             var list = new List<JsonObject>();
-            await using var r = await cmd.ExecuteReaderAsync(tok);
+            await using var r = await conn.Sql(report.Sql).ExecuteReaderAsync(args, cancellationToken: tok);
             while (await r.ReadAsync(tok))
             {
                 var rowObj = new JsonObject();
@@ -2206,7 +2136,7 @@ internal static partial class PlatformFiscalLogic
 
     public static async Task<SettingsRow> LoadSettingsAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select cnpj, legal_name, trade_name, municipal_registration, tax_regime, email, phone,
                    zip_code, street, number, complement, district, city, city_ibge_code, state,
                    nfse_enabled, nfse_environment, nfse_provider, nfse_city_environments, nfse_city_credentials,
@@ -2215,8 +2145,8 @@ internal static partial class PlatformFiscalLogic
                    certificate_valid_from, certificate_valid_until, certificate_uploaded_at, acbr_synced_at
             from platform_fiscal_settings
             where id = 1
-            """, conn, tx);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+            """, tx);
+        await using var r = await cmd.ExecuteReaderAsync([], cancellationToken: ct);
         if (!await r.ReadAsync(ct))
             return new SettingsRow();
 
@@ -2261,10 +2191,8 @@ internal static partial class PlatformFiscalLogic
 
     public static async Task<SettingsRow> LockSettingsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
     {
-        await using (var ins = new NpgsqlCommand("insert into platform_fiscal_settings (id) values (1) on conflict (id) do nothing", conn, tx))
-            await ins.ExecuteNonQueryAsync(ct);
-        await using (var lck = new NpgsqlCommand("select 1 from platform_fiscal_settings where id = 1 for update", conn, tx))
-            await lck.ExecuteScalarAsync(ct);
+        await conn.Sql("insert into platform_fiscal_settings (id) values (1) on conflict (id) do nothing", tx).ExecuteAsync([], ct);
+        await conn.Sql("select 1 from platform_fiscal_settings where id = 1 for update", tx).ExecuteScalarAsync([], ct);
         return await LoadSettingsAsync(conn, tx, ct);
     }
 
@@ -2521,7 +2449,7 @@ internal static partial class PlatformFiscalLogic
                 }
             }
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update platform_fiscal_settings
                 set cnpj = $1, legal_name = $2, trade_name = $3, municipal_registration = $4, tax_regime = $5,
                     email = $6, phone = $7, zip_code = $8, street = $9, number = $10, complement = $11,
@@ -2532,36 +2460,37 @@ internal static partial class PlatformFiscalLogic
                     nfse_special_regime = $24, nfse_description = $25, acbr_synced_at = $26,
                     updated_at = $27, updated_by = $28
                 where id = 1
-                """, conn, tx);
-            upd.Parameters.AddWithValue((object?)p.Cnpj ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)p.LegalName ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)p.TradeName ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)p.MunicipalRegistration ?? DBNull.Value);
-            upd.Parameters.AddWithValue(p.TaxRegime);
-            upd.Parameters.AddWithValue((object?)p.Email ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)p.Phone ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)p.ZipCode ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)p.Street ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)p.Number ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)p.Complement ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)p.District ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)p.City ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)p.CityIbgeCode ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)p.State ?? DBNull.Value);
-            upd.Parameters.AddWithValue(p.NfseEnabled);
-            upd.Parameters.AddWithValue(p.NfseEnvironment);
-            upd.Parameters.AddWithValue((object?)p.NfseProvider ?? DBNull.Value);
-            upd.Parameters.AddWithValue(p.NfseCityEnvironments);
-            upd.Parameters.AddWithValue(p.NfseCityCredentials);
-            upd.Parameters.AddWithValue((object?)p.NfseNationalCode ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)p.NfseMunicipalCode ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)p.NfseIssRate ?? DBNull.Value);
-            upd.Parameters.AddWithValue(p.NfseSpecialRegime);
-            upd.Parameters.AddWithValue((object?)p.NfseDescription ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)p.AcbrSyncedAt ?? DBNull.Value);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(caller.AccountId);
-            await upd.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await upd.ExecuteAsync([
+                p.Cnpj,
+                p.LegalName,
+                p.TradeName,
+                p.MunicipalRegistration,
+                p.TaxRegime,
+                p.Email,
+                p.Phone,
+                p.ZipCode,
+                p.Street,
+                p.Number,
+                p.Complement,
+                p.District,
+                p.City,
+                p.CityIbgeCode,
+                p.State,
+                p.NfseEnabled,
+                p.NfseEnvironment,
+                p.NfseProvider,
+                p.NfseCityEnvironments,
+                p.NfseCityCredentials,
+                p.NfseNationalCode,
+                p.NfseMunicipalCode,
+                p.NfseIssRate,
+                p.NfseSpecialRegime,
+                p.NfseDescription,
+                p.AcbrSyncedAt,
+                now,
+                caller.AccountId
+            ], tok);
 
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "fiscal.settings_updated", "platform_fiscal_settings", "1",
                 new JsonObject { ["nfseEnabled"] = p.NfseEnabled, ["environment"] = p.NfseEnvironment }, now, tok);
@@ -2585,7 +2514,7 @@ internal static partial class PlatformFiscalLogic
         var emissionData = await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var invCmd = new NpgsqlCommand("""
+            var invCmd = conn.Sql("""
                 select i.id, i.number, i.company_id, i.company_name, i.status, i.total, i.paid_amount,
                        i.period_start, i.period_end, i.paid_at, coalesce(p.name, ''),
                        c.legal_name, c.email, c.phone, c.municipal_registration,
@@ -2595,8 +2524,7 @@ internal static partial class PlatformFiscalLogic
                 left join company c on c.id = i.company_id
                 where i.id = $1
                 for update of i
-                """, conn, tx);
-            invCmd.Parameters.AddWithValue(invoiceId);
+                """, tx);
 
             long invNumber;
             string companyId, companyName, status, planName;
@@ -2604,7 +2532,7 @@ internal static partial class PlatformFiscalLogic
             DateTimeOffset periodStart, periodEnd;
             string? legalName;
 
-            await using (var r = await invCmd.ExecuteReaderAsync(tok))
+            await using (var r = await invCmd.ExecuteReaderAsync([invoiceId], cancellationToken: tok))
             {
                 if (!await r.ReadAsync(tok))
                     throw ProblemException.NotFound("Fatura não encontrada.");
@@ -2637,15 +2565,14 @@ internal static partial class PlatformFiscalLogic
                     $"Para emitir a NFS-e da plataforma, falta {string.Join(", ", labels)}. Complete em Admin › Fiscal.");
             }
 
-            await using (var existsCmd = new NpgsqlCommand("""
-                select exists (
-                    select 1 from platform_fiscal_document
-                    where invoice_id = $1 and status in ('pending', 'authorized', 'cancelling')
-                )
-                """, conn, tx))
             {
-                existsCmd.Parameters.AddWithValue(invoiceId);
-                if ((bool)(await existsCmd.ExecuteScalarAsync(tok) ?? false))
+                var existsCmd = conn.Sql("""
+                    select exists (
+                        select 1 from platform_fiscal_document
+                        where invoice_id = $1 and status in ('pending', 'authorized', 'cancelling')
+                    )
+                    """, tx);
+                if ((bool)(await existsCmd.ExecuteScalarAsync([invoiceId], tok) ?? false))
                     throw ProblemException.Conflict("fiscal_document_exists", "A fatura já tem uma NFS-e emitida ou em processamento.");
             }
 
@@ -2680,25 +2607,26 @@ internal static partial class PlatformFiscalLogic
                 }
             };
 
-            await using (var ins = new NpgsqlCommand("""
-                insert into platform_fiscal_document (
-                    id, company_id, invoice_id, invoice_number, kind, environment, status,
-                    customer_name, amount, request, messages, next_check_at,
-                    created_at, created_by, updated_at, updated_by)
-                values ($1, $2, $3, $4, 'nfse', $5, 'pending', $6, $7, $8, '[]'::jsonb, $9, $9, $10, $9, $10)
-                """, conn, tx))
             {
-                ins.Parameters.AddWithValue(docId);
-                ins.Parameters.AddWithValue(companyId);
-                ins.Parameters.AddWithValue(invoiceId);
-                ins.Parameters.AddWithValue(invNumber);
-                ins.Parameters.AddWithValue(settings.NfseEnvironment);
-                ins.Parameters.AddWithValue(customerName);
-                ins.Parameters.AddWithValue(paid);
-                ins.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = dpsRequest.ToJsonString() });
-                ins.Parameters.AddWithValue(now);
-                ins.Parameters.AddWithValue(caller.AccountId);
-                await ins.ExecuteNonQueryAsync(tok);
+                var ins = conn.Sql("""
+                    insert into platform_fiscal_document (
+                        id, company_id, invoice_id, invoice_number, kind, environment, status,
+                        customer_name, amount, request, messages, next_check_at,
+                        created_at, created_by, updated_at, updated_by)
+                    values ($1, $2, $3, $4, 'nfse', $5, 'pending', $6, $7, $8, '[]'::jsonb, $9, $9, $10, $9, $10)
+                    """, tx);
+                await ins.ExecuteAsync([
+                    docId,
+                    companyId,
+                    invoiceId,
+                    invNumber,
+                    settings.NfseEnvironment,
+                    customerName,
+                    paid,
+                    PgSql.Typed(NpgsqlDbType.Jsonb, dpsRequest.ToJsonString()),
+                    now,
+                    caller.AccountId
+                ], tok);
             }
 
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "fiscal.invoice_nfse_issued", "invoice", invoiceId.ToString(),
@@ -2732,13 +2660,12 @@ internal static partial class PlatformFiscalLogic
     {
         var doc = await db.ReadGlobalAsync(async (conn, tok) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select status, company_id, invoice_number, customer_name, amount
                 from platform_fiscal_document
                 where id = $1
-                """, conn);
-            cmd.Parameters.AddWithValue(docId);
-            await using var r = await cmd.ExecuteReaderAsync(tok);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([docId], cancellationToken: tok);
             if (!await r.ReadAsync(tok))
                 throw ProblemException.NotFound("Documento fiscal não encontrado.");
             return (
@@ -2837,7 +2764,7 @@ internal static partial class PlatformFiscalLogic
         var now = DateTimeOffset.UtcNow;
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update platform_fiscal_document
                 set status = $1,
                     number = coalesce($2, number),
@@ -2850,37 +2777,37 @@ internal static partial class PlatformFiscalLogic
                     updated_at = $6,
                     updated_by = $7
                 where id = $8 and status = 'pending'
-                """, conn, tx);
-            upd.Parameters.AddWithValue(result.Authorized ? "authorized" : queryOnly || result.Pending ? "pending" : "error");
-            upd.Parameters.AddWithValue((object?)result.Number ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)result.VerificationCode ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)xmlPath ?? DBNull.Value);
-            upd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = msgsArr.ToJsonString() });
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(actorId);
-            upd.Parameters.AddWithValue(docId);
-            await upd.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await upd.ExecuteAsync([
+                result.Authorized ? "authorized" : queryOnly || result.Pending ? "pending" : "error",
+                result.Number,
+                result.VerificationCode,
+                xmlPath,
+                PgSql.Typed(NpgsqlDbType.Jsonb, msgsArr.ToJsonString()),
+                now,
+                actorId,
+                docId
+            ], tok);
             return true;
         }, ct);
     }
 
     public static async Task<JsonObject> LoadDocumentViewAsync(NpgsqlConnection conn, Guid id, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select id, company_id, invoice_id, invoice_number, kind, environment, status, series, number,
                    access_key, verification_code, link_url, customer_name, amount, messages::text,
                    issued_at, authorized_at, cancel_reason, cancelled_at, created_at
             from platform_fiscal_document
             where id = $1
-            """, conn);
-        cmd.Parameters.AddWithValue(id);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+            """);
+        await using var r = await cmd.ExecuteReaderAsync([id], cancellationToken: ct);
         if (!await r.ReadAsync(ct))
             throw ProblemException.NotFound("Documento fiscal não encontrado.");
         return ReadDocumentView(r);
     }
 
-    public static JsonObject ReadDocumentView(NpgsqlDataReader r)
+    public static JsonObject ReadDocumentView(DbDataReader r)
     {
         JsonArray messages;
         try

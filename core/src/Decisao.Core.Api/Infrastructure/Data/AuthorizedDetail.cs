@@ -36,15 +36,16 @@ public static partial class GenericCrudEngine
         var graceDays = context.RequestServices.GetRequiredService<AppSettings>().BillingGraceDays;
         return db.ReadAsync(claims.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand(sql, conn);
-            MembershipReader.BindAccess(cmd, claims.MembershipId!.Value, claims.CompanyId, claims.SessionId, graceDays);
-            cmd.Parameters.AddWithValue(id);
-            cmd.Parameters.AddWithValue(claims.UserId);
-            cmd.Parameters.AddWithValue(permission);
+            var cmd = conn.Sql(sql);
 
             var record = new CrudRecord(spec);
             CallerContext caller;
-            await using (var reader = await cmd.ExecuteReaderAsync(token))
+            await using (var reader = await cmd.ExecuteReaderAsync([
+                claims.MembershipId!.Value, claims.CompanyId, PgSql.Typed(NpgsqlTypes.NpgsqlDbType.Uuid, claims.SessionId), graceDays,
+                id,
+                claims.UserId,
+                permission
+            ], cancellationToken: token))
             {
                 var access = await MembershipReader.ReadAccessAsync(reader, token);
                 caller = AuthHelpers.BindCaller(context, claims, access);

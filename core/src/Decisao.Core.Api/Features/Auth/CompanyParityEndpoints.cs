@@ -61,15 +61,14 @@ public static class CompanyParityEndpoints
 
         await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
-            await using (var lockCmd = tx.CreateCommand("""
-                select id, legal_name, trade_name, status, logo_path
-                from public.company
-                where id = $1
-                for update
-                """))
             {
-                lockCmd.Parameters.AddWithValue(caller.CompanyId);
-                await using var r = await lockCmd.ExecuteReaderAsync(ct);
+                var lockCmd = tx.Sql("""
+                    select id, legal_name, trade_name, status, logo_path
+                    from public.company
+                    where id = $1
+                    for update
+                    """);
+                await using var r = await lockCmd.ExecuteReaderAsync([caller.CompanyId], cancellationToken: ct);
                 if (!await r.ReadAsync(ct))
                     throw ProblemException.NotFound();
 
@@ -84,18 +83,11 @@ public static class CompanyParityEndpoints
                 };
             }
 
-            await using (var updCmd = tx.CreateCommand("""
+            await tx.Sql("""
                 update public.company
                 set logo_path = $1, updated_at = $2, updated_by = $3
                 where id = $4
-                """))
-            {
-                updCmd.Parameters.AddWithValue(key);
-                updCmd.Parameters.AddWithValue(tx.Now);
-                updCmd.Parameters.AddWithValue(caller.UserId);
-                updCmd.Parameters.AddWithValue(caller.CompanyId);
-                await updCmd.ExecuteNonQueryAsync(ct);
-            }
+                """).ExecuteAsync([key, tx.Now, caller.UserId, caller.CompanyId], ct);
 
             await tx.CommitAsync(ct);
         }
@@ -118,24 +110,17 @@ public static class CompanyParityEndpoints
 
         await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
-            await using (var lockCmd = tx.CreateCommand("select logo_path from public.company where id = $1 for update"))
             {
-                lockCmd.Parameters.AddWithValue(caller.CompanyId);
-                var obj = await lockCmd.ExecuteScalarAsync(ct);
+                var lockCmd = tx.Sql("select logo_path from public.company where id = $1 for update");
+                var obj = await lockCmd.ExecuteScalarAsync([caller.CompanyId], ct);
                 previousPath = obj is string s ? s : null;
             }
 
-            await using (var updCmd = tx.CreateCommand("""
+            await tx.Sql("""
                 update public.company
                 set logo_path = null, updated_at = $1, updated_by = $2
                 where id = $3
-                """))
-            {
-                updCmd.Parameters.AddWithValue(tx.Now);
-                updCmd.Parameters.AddWithValue(caller.UserId);
-                updCmd.Parameters.AddWithValue(caller.CompanyId);
-                await updCmd.ExecuteNonQueryAsync(ct);
-            }
+                """).ExecuteAsync([tx.Now, caller.UserId, caller.CompanyId], ct);
 
             await tx.CommitAsync(ct);
         }
@@ -159,9 +144,8 @@ public static class CompanyParityEndpoints
 
     internal static async Task<ParsedSettings> LoadSettingsAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, string tenantId, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("select settings::text from public.company where id = $1", conn, tx);
-        cmd.Parameters.AddWithValue(tenantId);
-        var raw = await cmd.ExecuteScalarAsync(ct) as string;
+        var cmd = conn.Sql("select settings::text from public.company where id = $1", tx);
+        var raw = await cmd.ExecuteScalarAsync([tenantId], ct) as string;
         return ParseSettings(raw);
     }
 
@@ -173,9 +157,8 @@ public static class CompanyParityEndpoints
 
         var raw = await db.GlobalAsync(async (conn, ct2) =>
         {
-            await using var cmd = new NpgsqlCommand("select settings::text from public.company where id = $1", conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            return await cmd.ExecuteScalarAsync(ct2) as string;
+            var cmd = conn.Sql("select settings::text from public.company where id = $1");
+            return await cmd.ExecuteScalarAsync([caller.CompanyId], ct2) as string;
         }, ct);
 
         var parsed = ParseSettings(raw);
@@ -206,10 +189,9 @@ public static class CompanyParityEndpoints
         await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
             string? existingRaw;
-            await using (var lockCmd = tx.CreateCommand("select settings::text from public.company where id = $1 for update"))
             {
-                lockCmd.Parameters.AddWithValue(caller.CompanyId);
-                var obj = await lockCmd.ExecuteScalarAsync(ct);
+                var lockCmd = tx.Sql("select settings::text from public.company where id = $1 for update");
+                var obj = await lockCmd.ExecuteScalarAsync([caller.CompanyId], ct);
                 if (obj is null)
                     throw ProblemException.NotFound();
                 existingRaw = obj as string;
@@ -225,18 +207,16 @@ public static class CompanyParityEndpoints
 
             var storedJson = AuthParitySupport.SerializeJson(ToStorageJson(updated));
 
-            await using (var updCmd = tx.CreateCommand("""
+            await tx.Sql("""
                 update public.company
                 set settings = $1, updated_at = $2, updated_by = $3
                 where id = $4
-                """))
-            {
-                updCmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = storedJson });
-                updCmd.Parameters.AddWithValue(tx.Now);
-                updCmd.Parameters.AddWithValue(caller.UserId);
-                updCmd.Parameters.AddWithValue(caller.CompanyId);
-                await updCmd.ExecuteNonQueryAsync(ct);
-            }
+                """).ExecuteAsync([
+                PgSql.Typed(NpgsqlDbType.Jsonb, storedJson),
+                tx.Now,
+                caller.UserId,
+                caller.CompanyId
+            ], ct);
 
             await tx.CommitAsync(ct);
         }

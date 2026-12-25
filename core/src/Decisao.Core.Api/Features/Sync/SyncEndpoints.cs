@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Data;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -46,18 +47,17 @@ public abstract class SyncEntity(string name, string permission)
     public string Permission => permission;
     public virtual string? AuditType => null;
 
-    public abstract Task<List<SyncPosition>> PageAsync(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take, CancellationToken ct);
-    public abstract Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct);
-    public virtual Task<List<Guid>> AliveAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct) => Task.FromResult(new List<Guid>());
+    public abstract SqlQueryBuilder BuildPage(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take);
+    public abstract Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct);
+    public virtual Task<List<Guid>> AliveAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct) => Task.FromResult(new List<Guid>());
 
-    protected static async Task<List<SyncPosition>> QueryPositionsAsync(
+    protected static SqlQueryBuilder Positions(
         SyncSessionContext s,
         string table,
         Action<SqlQueryBuilder> appendWhere,
         SyncPosition? after,
         DateTime horizon,
-        int take,
-        CancellationToken ct)
+        int take)
     {
         var qb = new SqlQueryBuilder($"select t.updated_at, t.id from {table} t where t.tenant_id = ")
             .BindTenant(s.Caller, "t.");
@@ -72,28 +72,19 @@ public abstract class SyncEntity(string name, string permission)
               .Bind(last.Id)
               .Push(")");
         }
-        qb.Push($" order by t.updated_at, t.id limit {take}");
-
-        var list = new List<SyncPosition>();
-        await using var cmd = qb.BuildCommand(s.Connection, s.Transaction);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        while (await r.ReadAsync(ct))
-            list.Add(new SyncPosition(r.GetFieldValue<DateTimeOffset>(0).UtcDateTime, r.GetGuid(1)));
-        return list;
+        return qb.Push(" order by t.updated_at, t.id limit ").Bind(take);
     }
 
     protected static async Task<List<Guid>> QueryAliveIdsAsync(
         SyncSessionContext s,
         string table,
-        IReadOnlyList<Guid> ids,
+        Guid[] ids,
         CancellationToken ct)
     {
-        if (ids.Count == 0) return [];
-        await using var cmd = new NpgsqlCommand($"select id from {table} where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2) and deleted_at is null", s.Connection, s.Transaction);
-        cmd.Parameters.AddWithValue(s.Caller.CompanyId);
-        cmd.Parameters.AddWithValue(ids.ToArray());
+        if (ids.Length == 0) return [];
+        var cmd = s.Connection.Sql($"select id from {table} where tenant_id = $1 and company_uuid = $2 and id = any($3) and deleted_at is null", s.Transaction);
         var list = new List<Guid>();
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await using var r = await cmd.ExecuteReaderAsync([s.Caller.TenantId, s.Caller.CompanyUuid, ids], cancellationToken: ct);
         while (await r.ReadAsync(ct))
             list.Add(r.GetGuid(0));
         return list;
@@ -106,24 +97,26 @@ public sealed class ResourceSyncEntity(
     Action<SyncSessionContext, SqlQueryBuilder>? extraScope = null)
     : SyncEntity(name, spec.ActionPermission("read"))
 {
+    private readonly string _selectByIds = $"""
+        select id, {string.Join(", ", spec.Fields.Select(f => f.SqlColumn))}
+        from {spec.Table}
+        where tenant_id = $1 and company_uuid = $2 and id = any($3) and deleted_at is null
+        """;
+
     public override string? AuditType => spec.Entity;
 
-    public override Task<List<SyncPosition>> PageAsync(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take, CancellationToken ct) =>
-        QueryPositionsAsync(s, spec.Table, qb =>
+    public override SqlQueryBuilder BuildPage(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take) =>
+        Positions(s, spec.Table, qb =>
         {
             qb.Push(" and t.updated_at is not null");
             extraScope?.Invoke(s, qb);
-        }, after, horizon, take, ct);
+        }, after, horizon, take);
 
-    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct)
+    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct)
     {
-        if (ids.Count == 0) return [];
-        var cols = "id, " + string.Join(", ", spec.Fields.Select(f => f.SqlColumn));
-        await using var cmd = new NpgsqlCommand($"select {cols} from {spec.Table} where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2) and deleted_at is null", s.Connection, s.Transaction);
-        cmd.Parameters.AddWithValue(s.Caller.CompanyId);
-        cmd.Parameters.AddWithValue(ids.ToArray());
-
-        var rows = await GenericCrudEngine.ReadRecordsAsync(cmd, spec, ct);
+        if (ids.Length == 0) return [];
+        var cmd = s.Connection.Sql(_selectByIds, s.Transaction);
+        var rows = await GenericCrudEngine.ReadRecordsAsync(cmd, [s.Caller.TenantId, s.Caller.CompanyUuid, ids], spec, ct);
         await GenericCrudEngine.LoadChildrenAsync(s.Connection, s.Caller.CompanyId, rows, ct, s.Transaction);
         if (spec.Hooks is not null)
             await spec.Hooks.PreloadAsync(s.Connection, s.Transaction, s.Caller, rows, ct);
@@ -134,37 +127,35 @@ public sealed class ResourceSyncEntity(
         return dict;
     }
 
-    public override Task<List<Guid>> AliveAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct) =>
+    public override Task<List<Guid>> AliveAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct) =>
         QueryAliveIdsAsync(s, spec.Table, ids, ct);
 }
 
 public sealed class StockBalanceSyncEntity() : SyncEntity("stock_balance", "stock.read")
 {
-    public override Task<List<SyncPosition>> PageAsync(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take, CancellationToken ct) =>
-        QueryPositionsAsync(s, "stock_balance", qb =>
+    public override SqlQueryBuilder BuildPage(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take) =>
+        Positions(s, "stock_balance", qb =>
         {
             if (s.Stores.Length > 0)
             {
                 qb.Push(" and exists (select 1 from active_warehouse w where w.company_uuid = t.company_uuid and w.id = t.warehouse_id and w.store_id = any(")
                   .Bind(s.Stores).Push("))");
             }
-        }, after, horizon, take, ct);
+        }, after, horizon, take);
 
-    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct)
+    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct)
     {
-        if (ids.Count == 0) return [];
+        if (ids.Length == 0) return [];
         var canCost = s.Caller.Can(ProductsEndpoints.ViewCostPermission);
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = s.Connection.Sql("""
             select b.id, b.product_id, b.warehouse_id, w.store_id, b.quantity, b.reserved_quantity, b.average_cost, b.last_movement_at
             from stock_balance b
             join active_warehouse w on w.company_uuid = b.company_uuid and w.id = b.warehouse_id
-            where b.tenant_id = public.core_tenant($1) and b.company_uuid = public.core_company($1) and b.id = any($2)
-            """, s.Connection, s.Transaction);
-        cmd.Parameters.AddWithValue(s.Caller.CompanyId);
-        cmd.Parameters.AddWithValue(ids.ToArray());
+            where b.tenant_id = $1 and b.company_uuid = $2 and b.id = any($3)
+            """, s.Transaction);
 
-        var dict = new Dictionary<Guid, JsonNode?>();
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var dict = new Dictionary<Guid, JsonNode?>(ids.Length);
+        await using var r = await cmd.ExecuteReaderAsync([s.Caller.TenantId, s.Caller.CompanyUuid, ids], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             var id = r.GetGuid(0);
@@ -191,8 +182,8 @@ public sealed class CashSessionSyncEntity() : SyncEntity("cash_session", "cash_s
 {
     public override string? AuditType => "CashSession";
 
-    public override Task<List<SyncPosition>> PageAsync(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take, CancellationToken ct) =>
-        QueryPositionsAsync(s, "cash_session", qb =>
+    public override SqlQueryBuilder BuildPage(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take) =>
+        Positions(s, "cash_session", qb =>
         {
             qb.Push(" and t.updated_at is not null and t.operator_id = ").Bind(s.Caller.UserId);
             if (s.Stores.Length > 0)
@@ -201,22 +192,20 @@ public sealed class CashSessionSyncEntity() : SyncEntity("cash_session", "cash_s
                 qb.Push(" and t.status = 'open'");
             else
                 qb.Push(" and (t.status = 'open' or t.opened_at >= ").Bind(DateTimeOffset.UtcNow.AddDays(-SyncFeed.Window)).Push(")");
-        }, after, horizon, take, ct);
+        }, after, horizon, take);
 
-    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct)
+    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct)
     {
-        if (ids.Count == 0) return [];
-        await using var cmd = new NpgsqlCommand("""
+        if (ids.Length == 0) return [];
+        var cmd = s.Connection.Sql("""
             select id, store_id, financial_account_id, operator_id, status, opened_at, opening_amount,
                    closed_at, closing_amount_declared, closing_amount_expected, difference, closing_summary::text, notes, late_cash
             from cash_session
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2)
-            """, s.Connection, s.Transaction);
-        cmd.Parameters.AddWithValue(s.Caller.CompanyId);
-        cmd.Parameters.AddWithValue(ids.ToArray());
+            where tenant_id = $1 and company_uuid = $2 and id = any($3)
+            """, s.Transaction);
 
-        var dict = new Dictionary<Guid, JsonNode?>();
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var dict = new Dictionary<Guid, JsonNode?>(ids.Length);
+        await using var r = await cmd.ExecuteReaderAsync([s.Caller.TenantId, s.Caller.CompanyUuid, ids], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             var resp = CashSessionsEndpoints.ReadSession(r);
@@ -226,7 +215,7 @@ public sealed class CashSessionSyncEntity() : SyncEntity("cash_session", "cash_s
         return dict;
     }
 
-    public override Task<List<Guid>> AliveAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct) =>
+    public override Task<List<Guid>> AliveAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct) =>
         QueryAliveIdsAsync(s, "cash_session", ids, ct);
 }
 
@@ -281,6 +270,29 @@ public static class SyncFeed
             qb.Push(" and (t.status not in ('delivered', 'cancelled') or t.opened_at >= ").Bind(since).Push(")");
         }),
     ];
+
+    // Bound lookahead so a full page does not fetch positions for the entire feed.
+    internal const int PositionBatchSize = 3;
+
+    internal static async Task<List<SyncPosition>[]> ReadPositionsAsync(
+        SyncSessionContext session, SyncEntity[] entities, SyncCursor cursor, DateTime horizon, int take, CancellationToken ct)
+    {
+        var batch = new PgReadBatch(session.Connection, session.Transaction);
+        foreach (var entity in entities)
+            batch.Add(entity.BuildPage(session, cursor.Entities.GetValueOrDefault(entity.Name), horizon, take));
+
+        var pages = new List<SyncPosition>[entities.Length];
+        await using var reader = await batch.ExecuteReaderAsync(ct);
+        for (var i = 0; i < pages.Length; i++)
+        {
+            if (i > 0 && !await reader.NextResultAsync(ct))
+                throw new InvalidOperationException("Missing sync position result.");
+            var page = pages[i] = [];
+            while (await reader.ReadAsync(ct))
+                page.Add(new SyncPosition(reader.GetFieldValue<DateTimeOffset>(0).UtcDateTime, reader.GetGuid(1)));
+        }
+        return pages;
+    }
 
     public static string ScopeOf(CallerContext caller, IReadOnlyList<Guid> stores, bool mobile, string generation)
     {
@@ -359,11 +371,8 @@ public static class SyncEndpoints
         if (!Guid.TryParse(text.Trim(), out var deviceId))
             throw ProblemException.Invalid("deviceId", "Informe um id válido.");
 
-        await using var cmd = new NpgsqlCommand(
-            "select user_id, revoked_at from sync_device where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn, tx);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue(deviceId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var cmd = conn.Sql("select user_id, revoked_at from sync_device where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and id = $3", tx);
+        await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, deviceId], cancellationToken: ct);
         if (!await r.ReadAsync(ct)) return;
         var ownerId = r.GetGuid(0);
         var revoked = !r.IsDBNull(1);
@@ -414,23 +423,25 @@ public static class SyncEndpoints
             await using var tx = await conn.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
             var session = new SyncSessionContext(conn, tx, caller, ctx.RequestServices, stores, mobile);
 
-            var checkpoint = await cursor.CheckHistoryAsync(session, token);
-            foreach (var entity in SyncFeed.Entities.Where(e => caller.Can(e.Permission)))
+            var checkpoint = await cursor.BindScopeAndCheckHistoryAsync(session, token);
+            var allowed = SyncFeed.Entities.Where(e => caller.Can(e.Permission));
+            foreach (var group in allowed.Chunk(SyncFeed.PositionBatchSize))
             {
-                if (remaining == 0)
+                if (remaining == 0) break;
+                var pages = await SyncFeed.ReadPositionsAsync(session, group, cursor, horizon, remaining + 1, token);
+                for (var i = 0; i < group.Length && remaining > 0; i++)
                 {
-                    more = true;
-                    break;
-                }
+                    var entity = group[i];
+                    var page = pages[i];
+                    // Earlier entities may have consumed part of this batch's original budget.
+                    if (page.Count > remaining)
+                    {
+                        page.RemoveRange(remaining, page.Count - remaining);
+                        more = true;
+                    }
+                    if (page.Count == 0) continue;
 
-                var after = cursor.Entities.GetValueOrDefault(entity.Name);
-                var page = await entity.PageAsync(session, after, horizon, remaining + 1, token);
-                var full = page.Count > remaining;
-                if (full) page.RemoveAt(remaining);
-
-                if (page.Count > 0)
-                {
-                    var views = await entity.PresentAsync(session, page.Select(p => p.Id).ToList(), token);
+                    var views = await entity.PresentAsync(session, page.Select(p => p.Id).ToArray(), token);
                     cursor.Entities[entity.Name] = page[^1];
                     foreach (var pos in page)
                     {
@@ -441,7 +452,6 @@ public static class SyncEndpoints
                         }
                     }
                 }
-                more |= full;
             }
 
             if (remaining == 0)
@@ -456,20 +466,17 @@ public static class SyncEndpoints
                 var kinds = byType.Keys.ToArray();
                 if (kinds.Length > 0)
                 {
-                    await using var delCmd = new NpgsqlCommand($"""
+                    var delCmd = conn.Sql($"""
                         select r.revision_id, r.entity_type, r.entity_id, v."timestamp"
                         from audit_record r
                         join audit_revision v on v.company_uuid = r.company_uuid and v.id = r.revision_id
-                        where r.tenant_id = public.core_tenant($1) and r.company_uuid = public.core_company($1) and r.rev_type = 2 and r.revision_id > $2 and r.entity_type = any($3)
+                        where r.tenant_id = $1 and r.company_uuid = $2 and r.rev_type = 2 and r.revision_id > $3 and r.entity_type = any($4)
                         order by r.revision_id
                         limit {remaining + 1}
-                        """, conn, tx);
-                    delCmd.Parameters.AddWithValue(caller.CompanyId);
-                    delCmd.Parameters.AddWithValue(cursor.Deletes);
-                    delCmd.Parameters.AddWithValue(kinds);
+                        """, tx);
 
                     var rawDeletes = new List<(long RevId, string EntityType, Guid EntityId, long Timestamp)>();
-                    await using (var r = await delCmd.ExecuteReaderAsync(token))
+                    await using (var r = await delCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, cursor.Deletes, kinds], cancellationToken: token))
                     {
                         while (await r.ReadAsync(token))
                             rawDeletes.Add((r.GetInt64(0), r.GetString(1), r.GetGuid(2), r.GetInt64(3)));
@@ -485,7 +492,7 @@ public static class SyncEndpoints
                         var alive = new HashSet<Guid>();
                         foreach (var grp in found.GroupBy(d => d.EntityType))
                         {
-                            var aliveIds = await byType[grp.Key].AliveAsync(session, grp.Select(d => d.EntityId).Distinct().ToList(), token);
+                            var aliveIds = await byType[grp.Key].AliveAsync(session, grp.Select(d => d.EntityId).Distinct().ToArray(), token);
                             alive.UnionWith(aliveIds);
                         }
                         cursor.Deletes = found[^1].RevId;
@@ -672,47 +679,40 @@ public static class SyncEndpoints
 
         await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
-            await using (var lockCmd = tx.CreateCommand(
-                "select user_id, number, push_token, revoked_at, created_at from sync_device where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 for update"))
             {
-                lockCmd.Parameters.AddWithValue(caller.CompanyId);
-                lockCmd.Parameters.AddWithValue(deviceId);
-                await using var r = await lockCmd.ExecuteReaderAsync(ct);
+                var lockCmd = tx.Sql(
+                "select user_id, number, push_token, revoked_at, created_at from sync_device where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2 for update");
+                await using var r = await lockCmd.ExecuteReaderAsync([caller.CompanyId, deviceId], cancellationToken: ct);
                 if (!await r.ReadAsync(ct))
                 {
                     created = true;
                     await r.CloseAsync();
 
-                    await using (var adv = tx.CreateCommand("select pg_advisory_xact_lock(hashtext($1))"))
-                    {
-                        adv.Parameters.AddWithValue("sync_device:" + caller.CompanyId);
-                        await adv.ExecuteNonQueryAsync(ct);
-                    }
+                    await tx.Sql("select pg_advisory_xact_lock(hashtext($1))").ExecuteAsync(["sync_device:" + caller.CompanyId], ct);
 
                     int nextNum;
-                    await using (var numCmd = tx.CreateCommand("select coalesce(max(number), 0) + 1 from sync_device where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)"))
                     {
-                        numCmd.Parameters.AddWithValue(caller.CompanyId);
-                        nextNum = Convert.ToInt32(await numCmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+                        var numCmd = tx.Sql("select coalesce(max(number), 0) + 1 from sync_device where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)");
+                        nextNum = Convert.ToInt32(await numCmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid], ct), CultureInfo.InvariantCulture);
                     }
 
                     var initialPush = string.IsNullOrEmpty(pushToken) ? null : pushToken;
-                    await using var ins = tx.CreateCommand("""
+                    await tx.Sql("""
                         insert into sync_device (
                             company_uuid, id, user_id, number, platform, name, app_version, push_token, pending, last_seen_at, created_at)
                         values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
-                        """);
-                    ins.Parameters.AddWithValue(caller.CompanyId);
-                    ins.Parameters.AddWithValue(deviceId);
-                    ins.Parameters.AddWithValue(caller.UserId);
-                    ins.Parameters.AddWithValue(nextNum);
-                    ins.Parameters.AddWithValue(platform!);
-                    ins.Parameters.AddWithValue((object?)name ?? DBNull.Value);
-                    ins.Parameters.AddWithValue((object?)appVersion ?? DBNull.Value);
-                    ins.Parameters.AddWithValue((object?)initialPush ?? DBNull.Value);
-                    ins.Parameters.AddWithValue(pending);
-                    ins.Parameters.AddWithValue(tx.Now);
-                    await ins.ExecuteNonQueryAsync(ct);
+                        """).ExecuteAsync([
+                        caller.CompanyId,
+                        deviceId,
+                        caller.UserId,
+                        nextNum,
+                        platform!,
+                        name,
+                        appVersion,
+                        initialPush,
+                        pending,
+                        tx.Now
+                    ], ct);
 
                     result = new SyncDeviceResponse(
                         deviceId, caller.UserId, nextNum, platform!, name, appVersion,
@@ -736,20 +736,21 @@ public static class SyncEndpoints
                         ? (string.IsNullOrEmpty(pushToken) ? null : pushToken)
                         : existingPush;
 
-                    await using var upd = tx.CreateCommand("""
+                    await tx.Sql("""
                         update sync_device
                         set platform = $1, name = $2, app_version = $3, push_token = $4, pending = $5, last_seen_at = $6
-                        where tenant_id = public.core_tenant($7) and company_uuid = public.core_company($7) and id = $8
-                        """);
-                    upd.Parameters.AddWithValue(platform!);
-                    upd.Parameters.AddWithValue((object?)name ?? DBNull.Value);
-                    upd.Parameters.AddWithValue((object?)appVersion ?? DBNull.Value);
-                    upd.Parameters.AddWithValue((object?)newPush ?? DBNull.Value);
-                    upd.Parameters.AddWithValue(pending);
-                    upd.Parameters.AddWithValue(tx.Now);
-                    upd.Parameters.AddWithValue(caller.CompanyId);
-                    upd.Parameters.AddWithValue(deviceId);
-                    await upd.ExecuteNonQueryAsync(ct);
+                        where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $7 and deleted_at is null)
+                          and id = $8
+                        """).ExecuteAsync([
+                        platform!,
+                        name,
+                        appVersion,
+                        newPush,
+                        pending,
+                        tx.Now,
+                        caller.CompanyId,
+                        deviceId
+                    ], ct);
 
                     result = new SyncDeviceResponse(
                         deviceId, existingUserId, existingNumber, platform!, name, appVersion,
@@ -783,16 +784,15 @@ public static class SyncEndpoints
 
         var items = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, user_id, number, platform, name, app_version, push_token, pending, last_seen_at, revoked_at, created_at
                 from sync_device
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and user_id = $2
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and user_id = $2
                 order by number
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(userId);
+                """);
             var list = new List<SyncDeviceResponse>();
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            await using var r = await cmd.ExecuteReaderAsync([caller.CompanyId, userId], cancellationToken: token);
             while (await r.ReadAsync(token))
                 list.Add(ReadDevice(r));
             return list.ToArray();
@@ -808,14 +808,14 @@ public static class SyncEndpoints
 
         var device = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, user_id, number, platform, name, app_version, push_token, pending, last_seen_at, revoked_at, created_at
                 from sync_device
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(deviceId);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                where tenant_id = $1 and company_uuid = $2
+                  and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                  and id = $3
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, deviceId], cancellationToken: token);
             return await r.ReadAsync(token) ? ReadDevice(r) : null;
         }, ct);
 
@@ -833,11 +833,9 @@ public static class SyncEndpoints
         await using var tx = await db.BeginWriteAsync(caller, ct);
         Guid ownerId;
         bool alreadyRevoked;
-        await using (var sel = tx.CreateCommand("select user_id, revoked_at from sync_device where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 for update"))
         {
-            sel.Parameters.AddWithValue(caller.CompanyId);
-            sel.Parameters.AddWithValue(deviceId);
-            await using var r = await sel.ExecuteReaderAsync(ct);
+            var sel = tx.Sql("select user_id, revoked_at from sync_device where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and id = $3 for update");
+            await using var r = await sel.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, deviceId], cancellationToken: ct);
             if (!await r.ReadAsync(ct))
                 throw ProblemException.NotFound();
             ownerId = r.GetGuid(0);
@@ -852,19 +850,16 @@ public static class SyncEndpoints
 
         if (!alreadyRevoked)
         {
-            await using var upd = tx.CreateCommand(
-                "update sync_device set revoked_at = $1, push_token = null where tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and id = $3");
-            upd.Parameters.AddWithValue(tx.Now);
-            upd.Parameters.AddWithValue(caller.CompanyId);
-            upd.Parameters.AddWithValue(deviceId);
-            await upd.ExecuteNonQueryAsync(ct);
+            var upd = tx.Sql(
+                "update sync_device set revoked_at = $1, push_token = null where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $2 and deleted_at is null) and id = $3");
+            await upd.ExecuteAsync([tx.Now, caller.CompanyId, deviceId], ct);
         }
 
         await tx.CommitAsync(ct);
         return Results.NoContent();
     }
 
-    private static SyncDeviceResponse ReadDevice(NpgsqlDataReader r) => new(
+    private static SyncDeviceResponse ReadDevice(DbDataReader r) => new(
         Id: r.GetGuid(0),
         UserId: r.GetGuid(1),
         Number: r.GetInt32(2),

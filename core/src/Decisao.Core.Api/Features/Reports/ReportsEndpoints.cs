@@ -506,7 +506,13 @@ public static partial class ReportsEndpoints
         var to = explicitTo ?? DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3));
         var from = explicitFrom ?? to.AddDays(-29);
 
-        var (result, companyName, logoPath, userName) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
+        var readsCatalog = def.Id is "price-list" or "stock-position" or "stock-valuation" or "low-stock"
+            or "inventory-count-sheet" or "abc-curve" or "sales" or "stock-movements";
+        var (result, companyName, logoPath, userName) = readsCatalog
+            ? await db.ReadInScopeAsync(caller, LoadReportAsync, ct)
+            : await db.ReadAsync(caller.CompanyId, LoadReportAsync, ct);
+
+        async Task<(ReportQueryResult, string, string?, string?)> LoadReportAsync(NpgsqlConnection conn, CancellationToken token)
         {
             var qr = await ExecuteReportQueryAsync(conn, caller, def, query, from, to, token);
             string cName = caller.CompanyId;
@@ -514,25 +520,22 @@ public static partial class ReportsEndpoints
             string? uName = null;
             if (format == "pdf")
             {
-                await using (var cCmd = new NpgsqlCommand(
-                    "select coalesce(nullif(trade_name, ''), legal_name), logo_path from public.company where id = $1", conn))
                 {
-                    cCmd.Parameters.AddWithValue(caller.CompanyId);
-                    await using var r = await cCmd.ExecuteReaderAsync(token);
+                    var cCmd = conn.Sql("select coalesce(nullif(trade_name, ''), legal_name), logo_path from public.company where id = $1");
+                    await using var r = await cCmd.ExecuteReaderAsync([caller.CompanyId], cancellationToken: token);
                     if (await r.ReadAsync(token))
                     {
                         cName = r.GetString(0);
                         cLogo = r.IsDBNull(1) ? null : r.GetString(1);
                     }
                 }
-                await using (var uCmd = new NpgsqlCommand("select name from public.custom_user where id = $1", conn))
                 {
-                    uCmd.Parameters.AddWithValue(caller.UserId);
-                    uName = await uCmd.ExecuteScalarAsync(token) as string;
+                    var uCmd = conn.Sql("select name from public.custom_user where id = $1");
+                    uName = await uCmd.ExecuteScalarAsync([caller.UserId], token) as string;
                 }
             }
             return (qr, cName, cLogo, uName);
-        }, ct);
+        }
 
         var totals = ComputeTotals(result.Columns, result.Rows);
         if (result.ExtraTotals is not null)
@@ -706,7 +709,7 @@ public static partial class ReportsEndpoints
         if (categoryId.HasValue)
         {
             qb.Push(" and p.category_id in ");
-            ProductsEndpoints.PushSubcategoriesSql(qb, caller.CompanyId, categoryId.Value);
+            ProductsEndpoints.PushSubcategoriesSql(qb, caller, categoryId.Value);
         }
         if (brandId.HasValue) qb.Push(" and p.brand_id = ").Bind(brandId.Value);
         if (kind != "all") qb.Push(" and p.kind = ").Bind(kind);
@@ -726,15 +729,14 @@ public static partial class ReportsEndpoints
             else if (caller.HasStoreRestriction) sqb.Push(" and w.store_id = any(").Bind(caller.Access.StoreIds).Push(")");
             sqb.Push(" group by b.product_id");
 
-            await using var scmd = sqb.BuildCommand(conn);
-            await using var sr = await scmd.ExecuteReaderAsync(ct);
+            var scmd = conn.Sql(sqb.Sql);
+            await using var sr = await scmd.ExecuteReaderAsync([.. sqb.Parameters], cancellationToken: ct);
             while (await sr.ReadAsync(ct))
                 availableByProduct[sr.GetGuid(0)] = sr.GetDecimal(1);
         }
 
         var rows = new List<Dictionary<string, string?>>();
-        await using (var cmd = qb.BuildCommand(conn))
-        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        await using (var r = await conn.Sql(qb.Sql).ExecuteReaderAsync([.. qb.Parameters], cancellationToken: ct))
         {
             while (await r.ReadAsync(ct))
             {
@@ -771,10 +773,8 @@ public static partial class ReportsEndpoints
         var filters = new List<string>();
         if (categoryId.HasValue)
         {
-            await using var catCmd = new NpgsqlCommand("select name from active_product_category where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn);
-            catCmd.Parameters.AddWithValue(caller.CompanyId);
-            catCmd.Parameters.AddWithValue(categoryId.Value);
-            if (await catCmd.ExecuteScalarAsync(ct) is string catName)
+            var catCmd = conn.Sql("select name from active_product_category where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and id = $3");
+            if (await catCmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, categoryId.Value], ct) is string catName)
                 filters.Add($"Categoria: {catName}");
         }
 
@@ -813,15 +813,15 @@ public static partial class ReportsEndpoints
         if (categoryId.HasValue)
         {
             qb.Push(" and p.category_id in ");
-            ProductsEndpoints.PushSubcategoriesSql(qb, caller.CompanyId, categoryId.Value);
+            ProductsEndpoints.PushSubcategoriesSql(qb, caller, categoryId.Value);
         }
         if (nonZero) qb.Push(" and b.quantity <> 0");
         if (belowMin) qb.Push(" and p.min_stock > 0 and b.quantity - b.reserved_quantity < p.min_stock");
         qb.Push(" order by p.name, w.name limit 20000");
 
         var rows = new List<Dictionary<string, string?>>();
-        await using var cmd = qb.BuildCommand(conn);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var cmd = conn.Sql(qb.Sql);
+        await using var r = await cmd.ExecuteReaderAsync([.. qb.Parameters], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             var qty = r.GetDecimal(4);
@@ -866,13 +866,13 @@ public static partial class ReportsEndpoints
         if (categoryId.HasValue)
         {
             qb.Push(" and p.category_id in ");
-            ProductsEndpoints.PushSubcategoriesSql(qb, caller.CompanyId, categoryId.Value);
+            ProductsEndpoints.PushSubcategoriesSql(qb, caller, categoryId.Value);
         }
         qb.Push(" group by c.name, p.id, p.sku, p.name, u.code order by c.name nulls last, p.name limit 20000");
 
         var rows = new List<Dictionary<string, string?>>();
-        await using var cmd = qb.BuildCommand(conn);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var cmd = conn.Sql(qb.Sql);
+        await using var r = await cmd.ExecuteReaderAsync([.. qb.Parameters], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             var qty = r.GetDecimal(4);
@@ -924,8 +924,7 @@ public static partial class ReportsEndpoints
         qb.Push(" order by p.name, w.name, m.occurred_at, m.id limit 20000");
 
         var moves = new List<(Guid Pid, Guid Wid, string Dir, string Reason, decimal Qty, decimal BalAfter, decimal CostAfter, string? SrcType, Guid? SrcId, string? Notes, DateTimeOffset At, string Sku, string PName, string WName)>();
-        await using (var cmd = qb.BuildCommand(conn))
-        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        await using (var r = await conn.Sql(qb.Sql).ExecuteReaderAsync([.. qb.Parameters], cancellationToken: ct))
         {
             while (await r.ReadAsync(ct))
             {
@@ -944,10 +943,8 @@ public static partial class ReportsEndpoints
         {
             var ids = moves.Where(m => m.SrcType == tbl && m.SrcId.HasValue).Select(m => m.SrcId!.Value).Distinct().ToArray();
             if (ids.Length == 0) continue;
-            await using var cmd = new NpgsqlCommand($"select id, code from {tbl} where deleted_at is null and tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2)", conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(ids);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = conn.Sql($"select id, code from {tbl} where deleted_at is null and tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and id = any($3)");
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, ids], cancellationToken: ct);
             while (await r.ReadAsync(ct))
                 docCodes[$"{tbl}/{r.GetGuid(0)}"] = r.GetString(1);
         }
@@ -963,8 +960,7 @@ public static partial class ReportsEndpoints
         obQb.Push(" order by product_id, warehouse_id, occurred_at desc, id desc");
 
         var opening = new Dictionary<string, decimal>(StringComparer.Ordinal);
-        await using (var cmd = obQb.BuildCommand(conn))
-        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        await using (var r = await conn.Sql(obQb.Sql).ExecuteReaderAsync([.. obQb.Parameters], cancellationToken: ct))
         {
             while (await r.ReadAsync(ct))
                 opening[$"{r.GetGuid(0)}/{r.GetGuid(1)}"] = r.GetDecimal(2);
@@ -1050,8 +1046,8 @@ public static partial class ReportsEndpoints
               .Push(" and p.active and p.controls_stock and p.kind = 'product' and p.min_stock > 0 order by p.name limit 20000");
 
         var rows = new List<Dictionary<string, string?>>();
-        await using var cmd = qb.BuildCommand(conn);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var cmd = conn.Sql(qb.Sql);
+        await using var r = await cmd.ExecuteReaderAsync([.. qb.Parameters], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             var min = r.GetDecimal(3);
@@ -1081,28 +1077,25 @@ public static partial class ReportsEndpoints
         var countId = ParseGuid(query["countId"].FirstOrDefault(), "countId")
             ?? throw ProblemException.Invalid("countId", "Obrigatório.");
 
-        await using (var chk = new NpgsqlCommand(
-            "select 1 from active_inventory_count where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn))
         {
-            chk.Parameters.AddWithValue(caller.CompanyId);
-            chk.Parameters.AddWithValue(countId);
-            if (await chk.ExecuteScalarAsync(ct) is null)
+            var chk = conn.Sql("select 1 from active_inventory_count where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and id = $3");
+            if (await chk.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, countId], ct) is null)
                 throw ProblemException.NotFound("Inventário não encontrado.");
         }
 
         var rows = new List<Dictionary<string, string?>>();
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select p.sku, p.barcode, p.name, coalesce(u.code, 'UN'), p.location
             from active_inventory_count_item i
             join active_product p on p.company_uuid = i.company_uuid and p.id = i.product_id
             left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
-            where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1) and i.inventory_count_id = $2
+            where i.tenant_id = $1 and i.company_uuid = $2
+              and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+              and i.inventory_count_id = $3
             order by p.location nulls last, p.name
             limit 20000
-            """, conn);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue(countId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+            """);
+        await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, countId], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             rows.Add(new Dictionary<string, string?>(StringComparer.Ordinal)
@@ -1161,14 +1154,13 @@ public static partial class ReportsEndpoints
         if (categoryId.HasValue)
         {
             qb.Push(" and p.category_id in ");
-            ProductsEndpoints.PushSubcategoriesSql(qb, caller.CompanyId, categoryId.Value);
+            ProductsEndpoints.PushSubcategoriesSql(qb, caller, categoryId.Value);
         }
         qb.Push(" group by p.id, p.sku, p.name");
 
         var items = new List<(Guid Id, string Sku, string Name, decimal Qty, decimal Rev, decimal Margin)>();
         var seen = new HashSet<Guid>();
-        await using (var cmd = qb.BuildCommand(conn))
-        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        await using (var r = await conn.Sql(qb.Sql).ExecuteReaderAsync([.. qb.Parameters], cancellationToken: ct))
         {
             while (await r.ReadAsync(ct))
             {
@@ -1185,10 +1177,10 @@ public static partial class ReportsEndpoints
             if (categoryId.HasValue)
             {
                 zeroQb.Push(" and p.category_id in ");
-                ProductsEndpoints.PushSubcategoriesSql(zeroQb, caller.CompanyId, categoryId.Value);
+                ProductsEndpoints.PushSubcategoriesSql(zeroQb, caller, categoryId.Value);
             }
-            await using var zcmd = zeroQb.BuildCommand(conn);
-            await using var zr = await zcmd.ExecuteReaderAsync(ct);
+            var zcmd = conn.Sql(zeroQb.Sql);
+            await using var zr = await zcmd.ExecuteReaderAsync([.. zeroQb.Parameters], cancellationToken: ct);
             while (await zr.ReadAsync(ct))
             {
                 var pid = zr.GetGuid(0);
@@ -1308,8 +1300,8 @@ public static partial class ReportsEndpoints
             AppendSalesScope(qb);
             qb.Push(" group by " + grpKey);
 
-            await using var cmd = qb.BuildCommand(conn);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = conn.Sql(qb.Sql);
+            await using var r = await cmd.ExecuteReaderAsync([.. qb.Parameters], cancellationToken: ct);
             while (await r.ReadAsync(ct))
                 lines.Add((r.GetString(1), r.GetString(1), r.GetInt64(2), r.GetDecimal(3), r.GetDecimal(4), FinanceLedgerService.Scale2(r.GetDecimal(5))));
         }
@@ -1325,8 +1317,8 @@ public static partial class ReportsEndpoints
             AppendSalesScope(qb);
             qb.Push(" group by m.id, m.name");
 
-            await using var cmd = qb.BuildCommand(conn);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = conn.Sql(qb.Sql);
+            await using var r = await cmd.ExecuteReaderAsync([.. qb.Parameters], cancellationToken: ct);
             while (await r.ReadAsync(ct))
                 lines.Add((r.GetString(1), r.GetString(1), r.GetInt64(2), null, r.GetDecimal(3), null));
         }
@@ -1342,8 +1334,8 @@ public static partial class ReportsEndpoints
             AppendSalesScope(qb);
 
             var agg = new Dictionary<string, (string Label, long Count, decimal Total, decimal Cost)>(StringComparer.Ordinal);
-            await using var cmd = qb.BuildCommand(conn);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = conn.Sql(qb.Sql);
+            await using var r = await cmd.ExecuteReaderAsync([.. qb.Parameters], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 var day = DateOnly.FromDateTime(r.GetFieldValue<DateTimeOffset>(0).UtcDateTime);
@@ -1434,8 +1426,7 @@ public static partial class ReportsEndpoints
         qb.Push(" order by o.issue_date, o.number limit 20000");
 
         var orders = new List<(Guid Id, string Code, DateOnly Date, string Customer, string? Seller, string Status, decimal Disc, decimal Total)>();
-        await using (var cmd = qb.BuildCommand(conn))
-        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        await using (var r = await conn.Sql(qb.Sql).ExecuteReaderAsync([.. qb.Parameters], cancellationToken: ct))
         {
             while (await r.ReadAsync(ct))
             {
@@ -1450,16 +1441,16 @@ public static partial class ReportsEndpoints
         if (orders.Count > 0)
         {
             var ids = orders.Select(o => o.Id).ToArray();
-            await using var pCmd = new NpgsqlCommand("""
+            var pCmd = conn.Sql("""
                 select p.sales_order_id, m.name
                 from active_sales_order_payment p
                 join active_payment_method m on m.company_uuid = p.company_uuid and m.id = p.payment_method_id
-                where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.sales_order_id = any($2)
+                where p.tenant_id = $1 and p.company_uuid = $2
+                  and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                  and p.sales_order_id = any($3)
                 order by m.sort_order, m.name
-                """, conn);
-            pCmd.Parameters.AddWithValue(caller.CompanyId);
-            pCmd.Parameters.AddWithValue(ids);
-            await using var pr = await pCmd.ExecuteReaderAsync(ct);
+                """);
+            await using var pr = await pCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, ids], cancellationToken: ct);
             while (await pr.ReadAsync(ct))
             {
                 var oid = pr.GetGuid(0);
@@ -1502,15 +1493,15 @@ public static partial class ReportsEndpoints
 
         var memberPercents = new Dictionary<Guid, decimal>();
         var userNames = new Dictionary<Guid, string>();
-        await using (var mCmd = new NpgsqlCommand("""
-            select m.user_id, m.commission_percent, u.name
-            from membership m
-            join custom_user u on u.id = m.user_id
-            where m.tenant_id = public.core_tenant($1) and m.company_uuid = public.core_company($1)
-            """, conn))
         {
-            mCmd.Parameters.AddWithValue(caller.CompanyId);
-            await using var r = await mCmd.ExecuteReaderAsync(ct);
+            var mCmd = conn.Sql("""
+                select m.user_id, m.commission_percent, u.name
+                from membership m
+                join custom_user u on u.id = m.user_id
+                where m.tenant_id = $1 and m.company_uuid = $2
+                  and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                """);
+            await using var r = await mCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 var uid = r.GetGuid(0);
@@ -1542,8 +1533,7 @@ public static partial class ReportsEndpoints
         if (sellerFilter.HasValue) sQb.Push(" and o.seller_id = ").Bind(sellerFilter.Value);
         if (caller.HasStoreRestriction) sQb.Push(" and o.store_id = any(").Bind(caller.Access.StoreIds).Push(")");
 
-        await using (var cmd = sQb.BuildCommand(conn))
-        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        await using (var r = await conn.Sql(sQb.Sql).ExecuteReaderAsync([.. sQb.Parameters], cancellationToken: ct))
         {
             while (await r.ReadAsync(ct))
             {
@@ -1569,8 +1559,7 @@ public static partial class ReportsEndpoints
         if (techFilter.HasValue) tQb.Push(" and coalesce(i.technician_id, o.technician_id) = ").Bind(techFilter.Value);
         if (caller.HasStoreRestriction) tQb.Push(" and o.store_id = any(").Bind(caller.Access.StoreIds).Push(")");
 
-        await using (var cmd = tQb.BuildCommand(conn))
-        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        await using (var r = await conn.Sql(tQb.Sql).ExecuteReaderAsync([.. tQb.Parameters], cancellationToken: ct))
         {
             while (await r.ReadAsync(ct))
             {
@@ -1625,8 +1614,7 @@ public static partial class ReportsEndpoints
         qb.Push(" group by o.status");
 
         var byStatus = new Dictionary<string, (long Count, decimal Total)>(StringComparer.Ordinal);
-        await using (var cmd = qb.BuildCommand(conn))
-        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        await using (var r = await conn.Sql(qb.Sql).ExecuteReaderAsync([.. qb.Parameters], cancellationToken: ct))
         {
             while (await r.ReadAsync(ct))
                 byStatus[r.GetString(0)] = (r.GetInt64(1), r.GetDecimal(2));
@@ -1684,8 +1672,8 @@ public static partial class ReportsEndpoints
             """);
 
         var rows = new List<Dictionary<string, string?>>();
-        await using var cmd = qb.BuildCommand(conn);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var cmd = conn.Sql(qb.Sql);
+        await using var r = await cmd.ExecuteReaderAsync([.. qb.Parameters], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             var st = r.GetString(0);
@@ -1723,8 +1711,7 @@ public static partial class ReportsEndpoints
         if (accountId.HasValue) openQb.Push(" and a.id = ").Bind(accountId.Value);
 
         decimal opening;
-        await using (var cmd = openQb.BuildCommand(conn))
-            opening = (decimal)(await cmd.ExecuteScalarAsync(ct) ?? 0m);
+        opening = (decimal)(await conn.Sql(openQb.Sql).ExecuteScalarAsync([.. openQb.Parameters], ct) ?? 0m);
 
         var beforeQb = new SqlQueryBuilder("""
             select coalesce(sum(case when t.direction = 'credit' then t.amount else -t.amount end), 0)
@@ -1734,8 +1721,7 @@ public static partial class ReportsEndpoints
         if (accountId.HasValue) beforeQb.Push(" and t.account_id = ").Bind(accountId.Value);
         else beforeQb.Push(" and t.kind <> 'transfer'");
 
-        await using (var cmd = beforeQb.BuildCommand(conn))
-            opening += (decimal)(await cmd.ExecuteScalarAsync(ct) ?? 0m);
+        opening += (decimal)(await conn.Sql(beforeQb.Sql).ExecuteScalarAsync([.. beforeQb.Parameters], ct) ?? 0m);
 
         var days = new SortedDictionary<DateOnly, (decimal In, decimal Out)>();
         void AddDay(DateOnly d, decimal inflow, decimal outflow)
@@ -1757,8 +1743,7 @@ public static partial class ReportsEndpoints
         else periodQb.Push(" and t.kind <> 'transfer'");
         periodQb.Push(" group by t.transaction_date");
 
-        await using (var cmd = periodQb.BuildCommand(conn))
-        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        await using (var r = await conn.Sql(periodQb.Sql).ExecuteReaderAsync([.. periodQb.Parameters], cancellationToken: ct))
         {
             while (await r.ReadAsync(ct))
                 AddDay(r.GetFieldValue<DateOnly>(0), r.GetDecimal(1), r.GetDecimal(2));
@@ -1768,18 +1753,17 @@ public static partial class ReportsEndpoints
         if (mode == "projected" && to >= today)
         {
             var projStart = today > from ? today : from;
-            await using var pCmd = new NpgsqlCommand("""
+            var pCmd = conn.Sql("""
                 select i.due_date, t.kind, sum(i.amount - i.paid_amount - i.credited_amount)
                 from active_financial_title t
                 join active_financial_installment i on i.company_uuid = t.company_uuid and i.title_id = t.id
-                where t.tenant_id = public.core_tenant($1) and t.company_uuid = public.core_company($1) and i.status in ('open', 'partial')
-                  and i.due_date >= $2 and i.due_date <= $3
+                where t.tenant_id = $1 and t.company_uuid = $2
+                  and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                  and i.status in ('open', 'partial')
+                  and i.due_date >= $3 and i.due_date <= $4
                 group by i.due_date, t.kind
-                """, conn);
-            pCmd.Parameters.AddWithValue(caller.CompanyId);
-            pCmd.Parameters.AddWithValue(projStart);
-            pCmd.Parameters.AddWithValue(to);
-            await using var pr = await pCmd.ExecuteReaderAsync(ct);
+                """);
+            await using var pr = await pCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, projStart, to], cancellationToken: ct);
             while (await pr.ReadAsync(ct))
             {
                 var d = pr.GetFieldValue<DateOnly>(0);
@@ -1817,19 +1801,18 @@ public static partial class ReportsEndpoints
             throw ProblemException.Invalid("kind", "Use receivable ou payable.");
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select coalesce(p.name, 'Sem parceiro'), i.due_date, i.amount - i.paid_amount - i.credited_amount
             from active_financial_title t
             join active_financial_installment i on i.company_uuid = t.company_uuid and i.title_id = t.id
             left join active_partner p on p.company_uuid = t.company_uuid and p.id = t.partner_id
-            where t.tenant_id = public.core_tenant($1) and t.company_uuid = public.core_company($1) and i.status in ('open', 'partial') and t.kind = $2 and i.due_date < $3
-            """, conn);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue(kind);
-        cmd.Parameters.AddWithValue(today);
+            where t.tenant_id = $1 and t.company_uuid = $2
+              and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+              and i.status in ('open', 'partial') and t.kind = $3 and i.due_date < $4
+            """);
 
         var buckets = new Dictionary<string, (decimal D30, decimal D60, decimal D90, decimal Over90)>(StringComparer.Ordinal);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, kind, today], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             var partner = r.GetString(0);
@@ -1871,12 +1854,9 @@ public static partial class ReportsEndpoints
 
         Guid storeId, operatorId;
         decimal openingAmount;
-        await using (var sCmd = new NpgsqlCommand(
-            "select store_id, operator_id, opening_amount from cash_session where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn))
         {
-            sCmd.Parameters.AddWithValue(caller.CompanyId);
-            sCmd.Parameters.AddWithValue(sessionId);
-            await using var r = await sCmd.ExecuteReaderAsync(ct);
+            var sCmd = conn.Sql("select store_id, operator_id, opening_amount from cash_session where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and id = $3");
+            await using var r = await sCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, sessionId], cancellationToken: ct);
             if (!await r.ReadAsync(ct))
                 throw ProblemException.NotFound("Sessão de caixa não encontrada.");
             storeId = r.GetGuid(0);
@@ -1889,18 +1869,18 @@ public static partial class ReportsEndpoints
             throw ProblemException.Forbidden("forbidden", "Sem acesso a este caixa.");
 
         var rows = new List<Dictionary<string, string?>>();
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select pm.name, coalesce(sum(p.amount), 0)
             from active_sales_order_payment p
             join active_sales_order o on o.company_uuid = p.company_uuid and o.id = p.sales_order_id
             join active_payment_method pm on pm.company_uuid = p.company_uuid and pm.id = p.payment_method_id
-            where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and o.cash_session_id = $2 and o.status = 'completed'
+            where p.tenant_id = $1 and p.company_uuid = $2
+              and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+              and o.cash_session_id = $3 and o.status = 'completed'
             group by pm.id, pm.name, pm.sort_order
             order by pm.sort_order, pm.name
-            """, conn);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue(sessionId);
-        await using var reader = await cmd.ExecuteReaderAsync(ct);
+            """);
+        await using var reader = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, sessionId], cancellationToken: ct);
         while (await reader.ReadAsync(ct))
         {
             rows.Add(new Dictionary<string, string?>(StringComparer.Ordinal)
@@ -1918,17 +1898,16 @@ public static partial class ReportsEndpoints
         NpgsqlConnection conn, CallerContext caller, DateOnly from, DateOnly to, CancellationToken ct)
     {
         var rows = new List<Dictionary<string, string?>>();
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select code, issue_date, coalesce(customer_name, 'Consumidor Final'), subtotal, discount_amount, total
             from active_sales_order
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and status = 'completed' and issue_date >= $2 and issue_date <= $3
+            where tenant_id = $1 and company_uuid = $2
+              and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+              and status = 'completed' and issue_date >= $3 and issue_date <= $4
             order by issue_date, code
             limit 20000
-            """, conn);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue(from);
-        cmd.Parameters.AddWithValue(to);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+            """);
+        await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, from, to], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             rows.Add(new Dictionary<string, string?>(StringComparer.Ordinal)
@@ -1948,18 +1927,17 @@ public static partial class ReportsEndpoints
         NpgsqlConnection conn, CallerContext caller, DateOnly from, DateOnly to, CancellationToken ct)
     {
         var rows = new List<Dictionary<string, string?>>();
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select t.code, t.kind, t.description, i.due_date, i.status, i.amount, i.paid_amount, i.credited_amount
             from active_financial_installment i
             join active_financial_title t on t.company_uuid = i.company_uuid and t.id = i.title_id
-            where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1) and i.due_date >= $2 and i.due_date <= $3
+            where i.tenant_id = $1 and i.company_uuid = $2
+              and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+              and i.due_date >= $3 and i.due_date <= $4
             order by i.due_date, t.code
             limit 20000
-            """, conn);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue(from);
-        cmd.Parameters.AddWithValue(to);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+            """);
+        await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, from, to], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             rows.Add(new Dictionary<string, string?>(StringComparer.Ordinal)
@@ -1981,18 +1959,17 @@ public static partial class ReportsEndpoints
         NpgsqlConnection conn, CallerContext caller, DateOnly from, DateOnly to, CancellationToken ct)
     {
         var rows = new List<Dictionary<string, string?>>();
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select coalesce(c.dre_group, 'other'), c.name, c.kind, coalesce(sum(t.amount), 0)
             from financial_transaction t
             join active_financial_category c on c.company_uuid = t.company_uuid and c.id = t.category_id
-            where t.tenant_id = public.core_tenant($1) and t.company_uuid = public.core_company($1) and t.reversed_at is null and t.transaction_date >= $2 and t.transaction_date <= $3
+            where t.tenant_id = $1 and t.company_uuid = $2
+              and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+              and t.reversed_at is null and t.transaction_date >= $3 and t.transaction_date <= $4
             group by c.dre_group, c.name, c.kind
             order by c.kind desc, c.name
-            """, conn);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue(from);
-        cmd.Parameters.AddWithValue(to);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+            """);
+        await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, from, to], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             rows.Add(new Dictionary<string, string?>(StringComparer.Ordinal)

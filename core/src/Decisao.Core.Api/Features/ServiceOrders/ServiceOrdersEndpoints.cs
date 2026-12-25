@@ -59,6 +59,7 @@ public static partial class ServiceOrdersEndpoints
     {
         Entity = "ServiceOrderQuestion",
         Table = "service_order_question",
+        RowSecurity = true,
         Permission = "service_order_questions",
         Fields =
         [
@@ -227,8 +228,7 @@ public static partial class ServiceOrdersEndpoints
             countsQ.Push(" group by o.status");
 
             var counts = new Dictionary<string, long>(StringComparer.Ordinal);
-            await using (var cmd = countsQ.BuildCommand(conn))
-            await using (var r = await cmd.ExecuteReaderAsync(token))
+            await using (var r = await conn.Sql(countsQ.Sql).ExecuteReaderAsync([.. countsQ.Parameters], cancellationToken: token))
             {
                 while (await r.ReadAsync(token))
                     counts[r.GetString(0)] = r.GetInt64(1);
@@ -249,8 +249,7 @@ public static partial class ServiceOrdersEndpoints
             var byStatus = new Dictionary<string, JsonArray>(StringComparer.Ordinal);
             foreach (var st in BoardStatuses) byStatus[st] = [];
 
-            await using (var cmd = cardsQ.BuildCommand(conn))
-            await using (var r = await cmd.ExecuteReaderAsync(token))
+            await using (var r = await conn.Sql(cardsQ.Sql).ExecuteReaderAsync([.. cardsQ.Parameters], cancellationToken: token))
             {
                 while (await r.ReadAsync(token))
                 {
@@ -495,10 +494,8 @@ public static partial class ServiceOrdersEndpoints
                 }
                 else
                 {
-                    await using var cCmd = tx.CreateCommand("select average_cost from active_product where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2");
-                    cCmd.Parameters.AddWithValue(caller.CompanyId);
-                    cCmd.Parameters.AddWithValue(unappliedParts[i].Line.ProductId);
-                    unitCost = await cCmd.ExecuteScalarAsync(ct) is decimal d ? d : 0m;
+                    var cCmd = tx.Sql("select average_cost from active_product where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and id = $3");
+                    unitCost = await cCmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, unappliedParts[i].Line.ProductId], ct) is decimal d ? d : 0m;
                 }
                 unappliedParts[i].Row.Set(itemSpec, "unitCost", StockService.Scale(unitCost, 4));
                 unappliedParts[i].Row.Set(itemSpec, "stockApplied", true);
@@ -611,17 +608,16 @@ public static partial class ServiceOrdersEndpoints
 
                 Guid? activeCashSessionId = null;
                 Guid? activeCashAccountId = null;
-                await using (var csCmd = tx.CreateCommand("""
-                    select id, financial_account_id
-                    from cash_session
-                    where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and store_id = $2 and operator_id = $3 and status = 'open'
-                    order by opened_at desc limit 1
-                    """))
                 {
-                    csCmd.Parameters.AddWithValue(caller.CompanyId);
-                    csCmd.Parameters.AddWithValue(updated.GetGuid("storeId")!.Value);
-                    csCmd.Parameters.AddWithValue(caller.UserId);
-                    await using var r = await csCmd.ExecuteReaderAsync(ct);
+                    var csCmd = tx.Sql("""
+                        select id, financial_account_id
+                        from cash_session
+                        where tenant_id = $1 and company_uuid = $2
+                          and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                          and store_id = $3 and operator_id = $4 and status = 'open'
+                        order by opened_at desc limit 1
+                        """);
+                    await using var r = await csCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, updated.GetGuid("storeId")!.Value, caller.UserId], cancellationToken: ct);
                     if (await r.ReadAsync(ct))
                     {
                         activeCashSessionId = r.GetGuid(0);
@@ -639,15 +635,15 @@ public static partial class ServiceOrdersEndpoints
                     short maxInst;
                     bool generatesReceivable, allowsChange, active;
 
-                    await using (var pmCmd = tx.CreateCommand("""
-                        select name, kind, financial_account_id, fee_percent, days_to_settle, max_installments,
-                               generates_receivable, allows_change, active
-                        from active_payment_method where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
-                        """))
                     {
-                        pmCmd.Parameters.AddWithValue(caller.CompanyId);
-                        pmCmd.Parameters.AddWithValue(p.PaymentMethodId);
-                        await using var r = await pmCmd.ExecuteReaderAsync(ct);
+                        var pmCmd = tx.Sql("""
+                            select name, kind, financial_account_id, fee_percent, days_to_settle, max_installments,
+                                   generates_receivable, allows_change, active
+                            from active_payment_method where tenant_id = $1 and company_uuid = $2
+                              and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                              and id = $3
+                            """);
+                        await using var r = await pmCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, p.PaymentMethodId], cancellationToken: ct);
                         if (!await r.ReadAsync(ct))
                             throw ProblemException.Invalid($"payments[{i}].paymentMethodId", "Forma de pagamento não encontrada ou inativa.");
                         pmName = r.GetString(0);
@@ -674,30 +670,28 @@ public static partial class ServiceOrdersEndpoints
                     }
 
                     // Persist service_order_payment row
-                    await using (var ins = tx.CreateCommand("""
+                    await tx.Sql("""
                         insert into service_order_payment (
                             company_uuid, id, service_order_id, created_at, created_by,
                             payment_method_id, amount, installments, received_amount,
                             authorization_code, card_brand, pix_txid, first_due_date, notes)
                         values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-                        """))
-                    {
-                        ins.Parameters.AddWithValue(caller.CompanyId);
-                        ins.Parameters.AddWithValue(Guid.CreateVersion7());
-                        ins.Parameters.AddWithValue(id);
-                        ins.Parameters.AddWithValue(tx.Now);
-                        ins.Parameters.AddWithValue(caller.UserId);
-                        ins.Parameters.AddWithValue(p.PaymentMethodId);
-                        ins.Parameters.AddWithValue(p.Amount);
-                        ins.Parameters.AddWithValue(p.Installments);
-                        ins.Parameters.AddWithValue((object?)p.ReceivedAmount ?? DBNull.Value);
-                        ins.Parameters.AddWithValue((object?)p.AuthorizationCode ?? DBNull.Value);
-                        ins.Parameters.AddWithValue((object?)p.CardBrand ?? DBNull.Value);
-                        ins.Parameters.AddWithValue((object?)p.PixTxid ?? DBNull.Value);
-                        ins.Parameters.AddWithValue((object?)p.FirstDueDate ?? DBNull.Value);
-                        ins.Parameters.AddWithValue((object?)p.Notes ?? DBNull.Value);
-                        await ins.ExecuteNonQueryAsync(ct);
-                    }
+                        """).ExecuteAsync([
+                        caller.CompanyId,
+                        Guid.CreateVersion7(),
+                        id,
+                        tx.Now,
+                        caller.UserId,
+                        p.PaymentMethodId,
+                        p.Amount,
+                        p.Installments,
+                        p.ReceivedAmount,
+                        p.AuthorizationCode,
+                        p.CardBrand,
+                        p.PixTxid,
+                        p.FirstDueDate,
+                        p.Notes
+                    ], ct);
 
                     if (!categoryId.HasValue) continue;
                     var desc = $"OS {code} ({pmName})";
@@ -867,30 +861,28 @@ public static partial class ServiceOrdersEndpoints
 
     private static async Task RequireActiveMemberAsync(DbWriteTx tx, Guid userId, string field, CancellationToken ct)
     {
-        await using var cmd = tx.CreateCommand("select exists (select 1 from membership where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and user_id = $2 and status = 'active')");
-        cmd.Parameters.AddWithValue(tx.TenantId);
-        cmd.Parameters.AddWithValue(userId);
-        if ((bool)(await cmd.ExecuteScalarAsync(ct))! is false)
+        var cmd = tx.Sql("select exists (select 1 from membership where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and user_id = $2 and status = 'active')");
+        if ((bool)(await cmd.ExecuteScalarAsync([tx.TenantId, userId], ct))! is false)
             throw ProblemException.Invalid(field, "O usuário não é um membro ativo da empresa.");
     }
 
     private static async Task RecordStatusHistoryAsync(DbWriteTx tx, Guid orderId, string? fromStatus, string toStatus, string? notes, CancellationToken ct)
     {
         var cleanNotes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
-        await using var cmd = tx.CreateCommand("""
+        await tx.Sql("""
             insert into service_order_status_history (
                 company_uuid, id, created_at, created_by, service_order_id, from_status, to_status, notes, changed_at)
             values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $3)
-            """);
-        cmd.Parameters.AddWithValue(tx.TenantId);
-        cmd.Parameters.AddWithValue(Guid.CreateVersion7());
-        cmd.Parameters.AddWithValue(tx.Now);
-        cmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-        cmd.Parameters.AddWithValue(orderId);
-        cmd.Parameters.AddWithValue((object?)fromStatus ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(toStatus);
-        cmd.Parameters.AddWithValue((object?)cleanNotes ?? DBNull.Value);
-        await cmd.ExecuteNonQueryAsync(ct);
+            """).ExecuteAsync([
+            tx.TenantId,
+            Guid.CreateVersion7(),
+            tx.Now,
+            tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId,
+            orderId,
+            fromStatus,
+            toStatus,
+            cleanNotes
+        ], ct);
     }
 
     private static StockLine[] ExtractPartLines(CrudRecord order, bool onlyNotApplied)
@@ -1099,10 +1091,8 @@ public static partial class ServiceOrdersEndpoints
             var customerId = record.GetGuid("customerId");
             if (customerId.HasValue)
             {
-                await using var cCmd = tx.CreateCommand("select name, active from active_partner where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2");
-                cCmd.Parameters.AddWithValue(tx.TenantId);
-                cCmd.Parameters.AddWithValue(customerId.Value);
-                await using var r = await cCmd.ExecuteReaderAsync(ct);
+                var cCmd = tx.Sql("select name, active from active_partner where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2");
+                await using var r = await cCmd.ExecuteReaderAsync([tx.TenantId, customerId.Value], cancellationToken: ct);
                 if (await r.ReadAsync(ct))
                 {
                     customerName = r.GetString(0);
@@ -1122,10 +1112,8 @@ public static partial class ServiceOrdersEndpoints
             var whId = record.GetGuid("warehouseId");
             if (whId is null)
             {
-                await using var defCmd = tx.CreateCommand("select id from active_warehouse where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and store_id = $2 and is_default order by id limit 1");
-                defCmd.Parameters.AddWithValue(tx.TenantId);
-                defCmd.Parameters.AddWithValue(storeId);
-                if (await defCmd.ExecuteScalarAsync(ct) is not Guid defWh)
+                var defCmd = tx.Sql("select id from active_warehouse where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and store_id = $2 and is_default order by id limit 1");
+                if (await defCmd.ExecuteScalarAsync([tx.TenantId, storeId], ct) is not Guid defWh)
                     throw ProblemException.Invalid("warehouseId", "A loja não tem depósito padrão.");
                 record.Set("warehouseId", defWh);
             }
@@ -1159,11 +1147,9 @@ public static partial class ServiceOrdersEndpoints
                 bool active;
                 string? svcCode;
 
-                await using (var pCmd = tx.CreateCommand("select name, kind, sale_price, active, service_code from active_product where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2"))
                 {
-                    pCmd.Parameters.AddWithValue(tx.TenantId);
-                    pCmd.Parameters.AddWithValue(pid);
-                    await using var r = await pCmd.ExecuteReaderAsync(ct);
+                    var pCmd = tx.Sql("select name, kind, sale_price, active, service_code from active_product where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2");
+                    await using var r = await pCmd.ExecuteReaderAsync([tx.TenantId, pid], cancellationToken: ct);
                     if (!await r.ReadAsync(ct))
                         throw ProblemException.Invalid($"items[{i}].productId", "Produto não encontrado ou inativo.");
                     pName = r.GetString(0);
@@ -1227,9 +1213,8 @@ public static partial class ServiceOrdersEndpoints
 
         private static async Task<int> LoadDefaultWarrantyDaysAsync(DbWriteTx tx, CancellationToken ct)
         {
-            await using var cmd = tx.CreateCommand("select settings::text from public.company where id = $1");
-            cmd.Parameters.AddWithValue(tx.TenantId);
-            if (await cmd.ExecuteScalarAsync(ct) is string raw && JsonNode.Parse(raw) is JsonObject obj &&
+            var cmd = tx.Sql("select settings::text from public.company where id = $1");
+            if (await cmd.ExecuteScalarAsync([tx.TenantId], ct) is string raw && JsonNode.Parse(raw) is JsonObject obj &&
                 obj.TryGetPropertyValue("defaultWarrantyDays", out var n) && n is JsonValue jv && jv.TryGetValue<int>(out var days))
             {
                 return days;
@@ -1262,15 +1247,14 @@ public static partial class ServiceOrdersEndpoints
             }
 
             var all = new List<QuestionRow>();
-            await using (var qCmd = tx.CreateCommand("""
-                select id, question, answer_type, options, required, active
-                from active_service_order_question
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)
-                order by position, id
-                """))
             {
-                qCmd.Parameters.AddWithValue(tx.TenantId);
-                await using var r = await qCmd.ExecuteReaderAsync(ct);
+                var qCmd = tx.Sql("""
+                    select id, question, answer_type, options, required, active
+                    from active_service_order_question
+                    where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                    order by position, id
+                    """);
+                await using var r = await qCmd.ExecuteReaderAsync([tx.TenantId], cancellationToken: ct);
                 while (await r.ReadAsync(ct))
                 {
                     all.Add(new QuestionRow(
@@ -1424,7 +1408,7 @@ public static partial class ServiceOrdersEndpoints
             return false;
         }
 
-        public void Filter(IQueryCollection query, SqlQueryBuilder where, string tenantId)
+        public void Filter(IQueryCollection query, SqlQueryBuilder where, ITenantContext caller)
         {
             foreach (var (param, col, addDays) in new[]
             {
@@ -1478,16 +1462,16 @@ public static partial class ServiceOrdersEndpoints
             var histMap = new Dictionary<Guid, JsonArray>(ids.Length);
             var payMap = new Dictionary<Guid, JsonArray>(ids.Length);
 
-            await using (var hCmd = new NpgsqlCommand("""
-                select id, created_at, created_by, service_order_id, from_status, to_status, notes, changed_at
-                from active_service_order_status_history
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and service_order_id = any($2)
-                order by service_order_id, changed_at, id
-                """, conn, tx))
             {
-                hCmd.Parameters.AddWithValue(caller.CompanyId);
-                hCmd.Parameters.AddWithValue(ids);
-                await using var r = await hCmd.ExecuteReaderAsync(ct);
+                var hCmd = conn.Sql("""
+                    select id, created_at, created_by, service_order_id, from_status, to_status, notes, changed_at
+                    from active_service_order_status_history
+                    where tenant_id = $1 and company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and service_order_id = any($3)
+                    order by service_order_id, changed_at, id
+                    """, tx);
+                await using var r = await hCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, ids], cancellationToken: ct);
                 while (await r.ReadAsync(ct))
                 {
                     var oid = r.GetGuid(3);
@@ -1506,19 +1490,19 @@ public static partial class ServiceOrdersEndpoints
                 }
             }
 
-            await using (var pCmd = new NpgsqlCommand("""
-                select p.id, p.service_order_id, p.payment_method_id, m.name, m.kind,
-                       p.amount, p.installments, p.received_amount, p.authorization_code,
-                       p.card_brand, p.pix_txid, p.first_due_date, p.notes
-                from active_service_order_payment p
-                join active_payment_method m on m.company_uuid = p.company_uuid and m.id = p.payment_method_id
-                where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.service_order_id = any($2)
-                order by p.service_order_id, p.id
-                """, conn, tx))
             {
-                pCmd.Parameters.AddWithValue(caller.CompanyId);
-                pCmd.Parameters.AddWithValue(ids);
-                await using var r = await pCmd.ExecuteReaderAsync(ct);
+                var pCmd = conn.Sql("""
+                    select p.id, p.service_order_id, p.payment_method_id, m.name, m.kind,
+                           p.amount, p.installments, p.received_amount, p.authorization_code,
+                           p.card_brand, p.pix_txid, p.first_due_date, p.notes
+                    from active_service_order_payment p
+                    join active_payment_method m on m.company_uuid = p.company_uuid and m.id = p.payment_method_id
+                    where p.tenant_id = $1 and p.company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and p.service_order_id = any($3)
+                    order by p.service_order_id, p.id
+                    """, tx);
+                await using var r = await pCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, ids], cancellationToken: ct);
                 while (await r.ReadAsync(ct))
                 {
                     var oid = r.GetGuid(1);

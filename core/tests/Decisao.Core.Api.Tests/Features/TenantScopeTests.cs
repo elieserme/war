@@ -1,3 +1,4 @@
+using Decisao.Core.Api.Features.Registers;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
@@ -10,6 +11,37 @@ namespace Decisao.Core.Api.Tests.Features;
 public sealed class TenantScopeTests(ApiFixture fixture)
 {
     private sealed record Scope(string CompanyId, Guid TenantId, Guid UserId, Guid CompanyUuid) : ITenantContext;
+
+    [Fact]
+    public async Task BothScopePredicatesRejectDeletedCompaniesAndMixedIdentifiers()
+    {
+        var api = fixture.Api;
+        var owner = await api.SignUp("Scope");
+        var tenant = await api.Scalar<Guid>("select public.core_tenant($1)", owner.CompanyId);
+        var company = await api.Scalar<Guid>("select public.core_company($1)", owner.CompanyId);
+        var scope = new Scope(owner.CompanyId, tenant, Guid.Parse(owner.UserId()), company);
+        var store = Guid.Parse((await api.Get("/v1/stores", owner)).Expect(200)[0].S("id"));
+        await using var conn = new Npgsql.NpgsqlConnection(fixture.AppUrl);
+        await conn.OpenAsync();
+        async Task<bool> Visible(Scope current)
+        {
+            var query = new SqlQueryBuilder("select exists (select 1 from store s where s.id = ")
+                .Bind(store).Push(" and s.tenant_id = ").BindActiveTenant(current, "s.").Push(" and s.deleted_at is null)");
+            await using var cmd = new Npgsql.NpgsqlCommand(query.Sql, conn);
+            foreach (var value in query.Parameters) cmd.Parameters.AddWithValue(value!);
+            return await cmd.ExecuteScalarAsync() is true;
+        }
+        Task<bool> ByCode(string id) => GenericCrudEngine.ExistsAsync(conn, null, id, RegistersEndpoints.StoreSpec, store, CancellationToken.None);
+
+        Assert.True(await Visible(scope));
+        Assert.True(await ByCode(owner.CompanyId));
+        Assert.False(await Visible(scope with { TenantId = Guid.NewGuid() }));
+        Assert.False(await Visible(scope with { CompanyUuid = Guid.NewGuid() }));
+        Assert.False(await ByCode(Values.Cnpj()));
+        await api.Exec("update company set deleted_at = now() where tenant_id = $1 and company_uuid = $2", tenant, company);
+        Assert.False(await Visible(scope));
+        Assert.False(await ByCode(owner.CompanyId));
+    }
 
     [Fact]
     public async Task RevocationAndRemoteSuspensionInvalidateWarmAccess()
@@ -37,11 +69,11 @@ public sealed class TenantScopeTests(ApiFixture fixture)
         await Assert.ThrowsAsync<ProblemException>(() => db.BeginWriteAsync(scope with { CompanyId = b.CompanyId }));
         await Assert.ThrowsAsync<ProblemException>(() => db.BeginWriteAsync(scope with { UserId = Guid.Parse(b.UserId()) }));
         await using var tx = await db.BeginWriteAsync(scope);
-        await using var check = tx.CreateCommand("select current_setting('core.tenant_id')::uuid");
-        Assert.Equal(tenant, await check.ExecuteScalarAsync());
-        await using var wrong = tx.CreateCommand("update store set name = name where tenant_id = $1");
-        wrong.Parameters.AddWithValue(await api.Scalar<Guid>("select public.core_tenant($1)", b.CompanyId));
-        var failure = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => wrong.ExecuteNonQueryAsync());
+        var check = tx.Sql("select current_setting('core.tenant_id')::uuid");
+        Assert.Equal(tenant, await check.ExecuteScalarAsync([], CancellationToken.None));
+        var wrong = tx.Sql("update store set name = name where tenant_id = $1");
+        var otherTenant = await api.Scalar<Guid>("select public.core_tenant($1)", b.CompanyId);
+        var failure = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => wrong.ExecuteAsync([otherTenant], CancellationToken.None));
         Assert.Equal(Npgsql.PostgresErrorCodes.CheckViolation, failure.SqlState);
     }
 
@@ -71,10 +103,8 @@ public sealed class TenantScopeTests(ApiFixture fixture)
 
         var db = api.Services.GetRequiredService<DbSession>();
         await using var tx = await db.BeginWriteAsync(new Scope(owner.CompanyId, tenant, Guid.Parse(owner.UserId()), first));
-        await using var wrong = tx.CreateCommand("update store set name = name where tenant_id = $1 and company_uuid = $2");
-        wrong.Parameters.AddWithValue(tenant);
-        wrong.Parameters.AddWithValue(second);
-        var error = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => wrong.ExecuteNonQueryAsync());
+        var wrong = tx.Sql("update store set name = name where tenant_id = $1 and company_uuid = $2");
+        var error = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => wrong.ExecuteAsync([tenant, second], CancellationToken.None));
         Assert.Equal(Npgsql.PostgresErrorCodes.CheckViolation, error.SqlState);
     }
 }

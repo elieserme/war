@@ -24,13 +24,12 @@ internal static partial class AnnualSeats
         ctx.Response.Headers.CacheControl = "no-store";
         var result = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select min(i.due_at), now() from invoice i
                 join subscription s on s.tenant_id=i.tenant_id and s.company_uuid=i.company_uuid
                 where i.tenant_id=$1 and i.status='open' and not i.annual_seat
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.TenantId);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId], cancellationToken: token);
             await r.ReadAsync(token);
             var due = r.IsDBNull(0) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(0);
             var now = r.GetFieldValue<DateTimeOffset>(1);
@@ -44,7 +43,7 @@ internal static partial class AnnualSeats
     private static async Task AuthorizeAsync(DbWriteTx tx, CallerContext caller, CancellationToken ct)
     {
         caller.Require("billing.manage");
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             select s.company_uuid from subscription s
             join tenant t on t.id=s.tenant_id and s.company_id=t.billing_company_id
             where s.tenant_id=$1 and s.company_uuid=$2
@@ -53,9 +52,7 @@ internal static partial class AnnualSeats
                     and m.user_id=$3 and m.deleted_at is null and m.is_owner and m.status='active'))
             for update of s
             """);
-        OperationReceipt.Scope(cmd, caller);
-        cmd.Parameters.AddWithValue(caller.UserId);
-        if (!caller.Access.Owner || await cmd.ExecuteScalarAsync(ct) == null)
+        if (!caller.Access.Owner || await cmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, caller.UserId], ct) == null)
             throw ProblemException.Forbidden("forbidden", "Use a conta proprietária na empresa pagadora.");
     }
 
@@ -88,14 +85,12 @@ internal static partial class AnnualSeats
         Guid cycle;
         DateOnly start, end;
         decimal price;
-        await using (var cmd = tx.CreateCommand("""
-            select id,starts_on,ends_on,unit_price from annual_seat_cycle
-            where tenant_id=$1 and company_uuid=$2 and starts_on <= $3 and ends_on > $3 and deleted_at is null for share
-            """))
         {
-            OperationReceipt.Scope(cmd, caller);
-            cmd.Parameters.AddWithValue(today);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = tx.Sql("""
+                select id,starts_on,ends_on,unit_price from annual_seat_cycle
+                where tenant_id=$1 and company_uuid=$2 and starts_on <= $3 and ends_on > $3 and deleted_at is null for share
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, today], cancellationToken: ct);
             if (!await r.ReadAsync(ct))
                 throw ProblemException.Conflict("annual_cycle_unavailable", "Nenhum ciclo anual ativo.");
             cycle = r.GetGuid(0);
@@ -120,32 +115,33 @@ internal static partial class AnnualSeats
         if (total > 0)
         {
             invoice = Guid.CreateVersion7();
-            await using var cmd = tx.CreateCommand("""
+            var cmd = tx.Sql("""
                 insert into invoice(tenant_id,company_uuid,id,company_id,company_name,plan_id,period_start,period_end,
                     amount,discount,credit_applied,total,refunded,status,due_at,created_at,annual_seat,note)
                 select s.tenant_id,s.company_uuid,$3,c.id,c.legal_name,s.plan_id,$4,$5,$6,0,0,$6,0,'open',$4,$4,true,'Vagas anuais'
                 from subscription s join company c on (s.tenant_id,s.company_uuid)=(c.tenant_id,c.company_uuid)
                 where s.tenant_id=$1 and s.company_uuid=$2 and c.deleted_at is null
                 """);
-            OperationReceipt.Scope(cmd, caller);
-            cmd.Parameters.AddWithValue(invoice.Value);
-            cmd.Parameters.AddWithValue(tx.Now);
-            cmd.Parameters.AddWithValue(end.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(3));
-            cmd.Parameters.AddWithValue(total);
-            if (await cmd.ExecuteNonQueryAsync(ct) != 1) throw ProblemException.NotFound();
+            if (await cmd.ExecuteAsync([
+                caller.TenantId, caller.CompanyUuid,
+                invoice.Value,
+                tx.Now,
+                end.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(3),
+                total
+            ], ct) != 1) throw ProblemException.NotFound();
             await tx.AuditAsync("Invoice", invoice.Value, AuditRevType.Create, view.ToJsonString(), ct);
         }
-        await using var save = tx.CreateCommand("""
+        await tx.Sql("""
             insert into seat_addon(tenant_id,company_uuid,id,cycle_id,invoice_id,quantity,created_at)
             values ($1,$2,$3,$4,$5,$6,$7)
-            """);
-        OperationReceipt.Scope(save, caller);
-        save.Parameters.AddWithValue(operation);
-        save.Parameters.AddWithValue(cycle);
-        save.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Uuid, (object?)invoice ?? DBNull.Value);
-        save.Parameters.AddWithValue(quantity);
-        save.Parameters.AddWithValue(tx.Now);
-        await save.ExecuteNonQueryAsync(ct);
+            """).ExecuteAsync([
+            caller.TenantId, caller.CompanyUuid,
+            operation,
+            cycle,
+            PgSql.Typed(NpgsqlTypes.NpgsqlDbType.Uuid, invoice),
+            quantity,
+            tx.Now
+        ], ct);
         view["operationId"] = operation;
         view["invoiceId"] = invoice;
         await tx.AuditAsync("SeatAddon", operation, AuditRevType.Create, view.ToJsonString(), ct);

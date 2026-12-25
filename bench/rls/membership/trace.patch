@@ -1,0 +1,94 @@
+--- src/Decisao.Core.Api/Infrastructure/Data/DbSession.cs
++++ src/Decisao.Core.Api/Infrastructure/Data/DbSession.cs
+@@ -1,3 +1,4 @@
++using System.Diagnostics;
+ using System.Data.Common;
+ using Decisao.Core.Api.Infrastructure.Security;
+ using System.Collections.Concurrent;
+@@ -118,14 +119,16 @@
+         }
+     }
+
+-    public async Task<T> ReadAsync<T>(string tenantId, Func<NpgsqlConnection, CancellationToken, Task<T>> action, CancellationToken ct = default)
++    public async Task<T> ReadAsync<T>(string tenantId, Func<NpgsqlConnection, CancellationToken, Task<T>> action, CancellationToken ct = default, long[]? trace = null)
+     {
+         if (string.IsNullOrWhiteSpace(tenantId))
+             throw ProblemException.Unauthorized("unauthorized", "Empresa não identificada.");
+
+         try
+         {
++            if (trace != null) trace[0] = Stopwatch.GetTimestamp();
+             await using var conn = await DataSource.OpenConnectionAsync(ct);
++            if (trace != null) trace[1] = Stopwatch.GetTimestamp();
+             return await action(conn, ct);
+         }
+         catch (PostgresException pg) when (pg.SqlState.StartsWith("23", StringComparison.Ordinal))
+--- src/Decisao.Core.Api/Infrastructure/Security/MembershipReader.cs
++++ src/Decisao.Core.Api/Infrastructure/Security/MembershipReader.cs
+@@ -1,3 +1,4 @@
++using System.Diagnostics;
+ using System.Data.Common;
+ using Decisao.Core.Api.Infrastructure.Data;
+ using Decisao.Core.Api.Infrastructure.Http;
+@@ -132,18 +133,20 @@
+         string companyId,
+         Guid membershipId,
+         CancellationToken ct,
+-        NpgsqlTransaction? tx = null, Guid? sessionId = null, int graceDays = 7)
++        NpgsqlTransaction? tx = null, Guid? sessionId = null, int graceDays = 7, long[]? trace = null)
+     {
+         var cmd = conn.Sql(AccessSql, tx);
++        if (trace != null) trace[2] = Stopwatch.GetTimestamp();
+         await using var reader = await cmd.ExecuteReaderAsync([membershipId, companyId, PgSql.Typed(NpgsqlTypes.NpgsqlDbType.Uuid, sessionId), graceDays], cancellationToken: ct);
+-        return await ReadAccessAsync(reader, ct);
+-    }
+-
+-    internal static async Task<MembershipAccess> ReadAccessAsync(DbDataReader reader, CancellationToken ct)
++        return await ReadAccessAsync(reader, ct, trace);
++    }
++
++    internal static async Task<MembershipAccess> ReadAccessAsync(DbDataReader reader, CancellationToken ct, long[]? trace = null)
+     {
+         if (!await reader.ReadAsync(ct))
+             return new MembershipAccess(false, false, false, [], [], []);
+
++        if (trace != null) trace[3] = Stopwatch.GetTimestamp();
+         var active = reader.GetBoolean(0);
+         if (active && !reader.GetBoolean(4))
+             throw ProblemException.Unauthorized("token_invalid", "Sessão encerrada.");
+@@ -153,8 +156,19 @@
+         var userId = reader.GetGuid(3);
+         var companyUuid = reader.GetGuid(5);
+         var stores = reader.GetFieldValue<Guid[]>(6);
++        if (trace != null) trace[4] = Stopwatch.GetTimestamp();
+         var roles = reader.GetFieldValue<string[]>(7);
+-        var permissions = new HashSet<string>(reader.GetFieldValue<string[]>(8), StringComparer.Ordinal);
++        var codes = reader.GetFieldValue<string[]>(8);
++        if (trace != null) trace[5] = Stopwatch.GetTimestamp();
++        var permissions = new HashSet<string>(codes, StringComparer.Ordinal);
++        if (trace != null)
++        {
++            trace[6] = Stopwatch.GetTimestamp();
++            trace[8] = roles.Length;
++            trace[9] = codes.Length;
++            trace[10] = permissions.Count;
++            trace[11] = stores.Length;
++        }
+         return new MembershipAccess(active, roles.Contains("owner"), readOnly, roles, permissions,
+             stores, tenantId, userId, companyUuid);
+     }
+@@ -170,9 +184,13 @@
+         var claims = ValidateClaims(context);
+         var db = context.RequestServices.GetRequiredService<DbSession>();
+         // Membership, permissions and revocation can change on another replica.
++        var trace = new long[13];
+         var access = await db.ReadAsync(claims.CompanyId, (conn, token) =>
+             MembershipReader.ReadAccessAsync(conn, claims.CompanyId, claims.MembershipId!.Value, token, sessionId: claims.SessionId,
+-                graceDays: context.RequestServices.GetRequiredService<Configuration.AppSettings>().BillingGraceDays), ct);
++                graceDays: context.RequestServices.GetRequiredService<Configuration.AppSettings>().BillingGraceDays, trace: trace), ct, trace);
++        trace[7] = Stopwatch.GetTimestamp();
++        trace[12] = Stopwatch.Frequency;
++        if (access.Active) context.Response.Headers["X-Bench-Membership"] = string.Join(",", trace);
+         return BindCaller(context, claims, access);
+     }
+

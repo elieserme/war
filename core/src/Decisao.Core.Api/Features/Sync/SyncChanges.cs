@@ -194,8 +194,7 @@ public sealed class ChangeListener(Changes changes, AppSettings settings, ILogge
             if (cut > 0)
                 changes.Deliver(e.Payload[..cut], e.Payload[(cut + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries));
         };
-        await using (var listen = new NpgsqlCommand("listen " + SyncedTables.Channel, connection))
-            await listen.ExecuteNonQueryAsync(ct);
+        await connection.Sql("listen " + SyncedTables.Channel).ExecuteAsync([], ct);
 
         if (again)
             changes.Deliver(string.Empty, [SyncedTables.All]);
@@ -270,16 +269,15 @@ public sealed class Pusher(DbSession db, Changes changes, HttpClient http, strin
         var seconds = PushEvery.TotalSeconds;
         var targets = await db.ReadAsync(tenant, async (conn, tokenCt) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 update sync_device set pushed_at = now()
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and push_token is not null and revoked_at is null
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and push_token is not null and revoked_at is null
                   and (pushed_at is null or pushed_at <= now() - make_interval(secs => $2))
                 returning id, push_token
-                """, conn);
-            cmd.Parameters.AddWithValue(tenant);
-            cmd.Parameters.AddWithValue(seconds);
+                """);
             var list = new List<Target>();
-            await using var r = await cmd.ExecuteReaderAsync(tokenCt);
+            await using var r = await cmd.ExecuteReaderAsync([tenant, seconds], cancellationToken: tokenCt);
             while (await r.ReadAsync(tokenCt))
                 list.Add(new Target(r.GetGuid(0), r.GetString(1)));
             return list;
@@ -293,12 +291,7 @@ public sealed class Pusher(DbSession db, Changes changes, HttpClient http, strin
             {
                 foreach (var target in gone)
                 {
-                    await using var clr = new NpgsqlCommand(
-                        "update sync_device set push_token = null where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 and push_token = $3", conn);
-                    clr.Parameters.AddWithValue(tenant);
-                    clr.Parameters.AddWithValue(target.Id);
-                    clr.Parameters.AddWithValue(target.Token);
-                    await clr.ExecuteNonQueryAsync(tokenCt);
+                    await conn.Sql("update sync_device set push_token = null where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2 and push_token = $3").ExecuteAsync([tenant, target.Id, target.Token], tokenCt);
                 }
                 return 0;
             }, ct);

@@ -1,0 +1,169 @@
+--- src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs
++++ src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs
+@@ -47,17 +47,18 @@
+     public string Permission => permission;
+     public virtual string? AuditType => null;
+
+-    public abstract SqlQueryBuilder BuildPage(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take);
++    public abstract Task<List<SyncPosition>> PageAsync(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take, CancellationToken ct);
+     public abstract Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct);
+     public virtual Task<List<Guid>> AliveAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct) => Task.FromResult(new List<Guid>());
+
+-    protected static SqlQueryBuilder Positions(
++    protected static async Task<List<SyncPosition>> QueryPositionsAsync(
+         SyncSessionContext s,
+         string table,
+         Action<SqlQueryBuilder> appendWhere,
+         SyncPosition? after,
+         DateTime horizon,
+-        int take)
++        int take,
++        CancellationToken ct)
+     {
+         var qb = new SqlQueryBuilder($"select t.updated_at, t.id from {table} t where t.tenant_id = ")
+             .BindTenant(s.Caller, "t.");
+@@ -72,7 +73,14 @@
+               .Bind(last.Id)
+               .Push(")");
+         }
+-        return qb.Push(" order by t.updated_at, t.id limit ").Bind(take);
++        qb.Push($" order by t.updated_at, t.id limit {take}");
++
++        var list = new List<SyncPosition>();
++        var cmd = s.Connection.Sql(qb.Sql, s.Transaction);
++        await using var r = await cmd.ExecuteReaderAsync([.. qb.Parameters], cancellationToken: ct);
++        while (await r.ReadAsync(ct))
++            list.Add(new SyncPosition(r.GetFieldValue<DateTimeOffset>(0).UtcDateTime, r.GetGuid(1)));
++        return list;
+     }
+
+     protected static async Task<List<Guid>> QueryAliveIdsAsync(
+@@ -99,12 +107,12 @@
+ {
+     public override string? AuditType => spec.Entity;
+
+-    public override SqlQueryBuilder BuildPage(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take) =>
+-        Positions(s, spec.Table, qb =>
++    public override Task<List<SyncPosition>> PageAsync(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take, CancellationToken ct) =>
++        QueryPositionsAsync(s, spec.Table, qb =>
+         {
+             qb.Push(" and t.updated_at is not null");
+             extraScope?.Invoke(s, qb);
+-        }, after, horizon, take);
++        }, after, horizon, take, ct);
+
+     public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct)
+     {
+@@ -129,15 +137,15 @@
+
+ public sealed class StockBalanceSyncEntity() : SyncEntity("stock_balance", "stock.read")
+ {
+-    public override SqlQueryBuilder BuildPage(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take) =>
+-        Positions(s, "stock_balance", qb =>
++    public override Task<List<SyncPosition>> PageAsync(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take, CancellationToken ct) =>
++        QueryPositionsAsync(s, "stock_balance", qb =>
+         {
+             if (s.Stores.Length > 0)
+             {
+                 qb.Push(" and exists (select 1 from active_warehouse w where w.company_uuid = t.company_uuid and w.id = t.warehouse_id and w.store_id = any(")
+                   .Bind(s.Stores).Push("))");
+             }
+-        }, after, horizon, take);
++        }, after, horizon, take, ct);
+
+     public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct)
+     {
+@@ -178,8 +186,8 @@
+ {
+     public override string? AuditType => "CashSession";
+
+-    public override SqlQueryBuilder BuildPage(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take) =>
+-        Positions(s, "cash_session", qb =>
++    public override Task<List<SyncPosition>> PageAsync(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take, CancellationToken ct) =>
++        QueryPositionsAsync(s, "cash_session", qb =>
+         {
+             qb.Push(" and t.updated_at is not null and t.operator_id = ").Bind(s.Caller.UserId);
+             if (s.Stores.Length > 0)
+@@ -188,7 +196,7 @@
+                 qb.Push(" and t.status = 'open'");
+             else
+                 qb.Push(" and (t.status = 'open' or t.opened_at >= ").Bind(DateTimeOffset.UtcNow.AddDays(-SyncFeed.Window)).Push(")");
+-        }, after, horizon, take);
++        }, after, horizon, take, ct);
+
+     public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct)
+     {
+@@ -267,29 +275,6 @@
+         }),
+     ];
+
+-    // Bound lookahead so a full page does not fetch positions for the entire feed.
+-    internal const int PositionBatchSize = 3;
+-
+-    internal static async Task<List<SyncPosition>[]> ReadPositionsAsync(
+-        SyncSessionContext session, SyncEntity[] entities, SyncCursor cursor, DateTime horizon, int take, CancellationToken ct)
+-    {
+-        var batch = new PgReadBatch(session.Connection, session.Transaction);
+-        foreach (var entity in entities)
+-            batch.Add(entity.BuildPage(session, cursor.Entities.GetValueOrDefault(entity.Name), horizon, take));
+-
+-        var pages = new List<SyncPosition>[entities.Length];
+-        await using var reader = await batch.ExecuteReaderAsync(ct);
+-        for (var i = 0; i < pages.Length; i++)
+-        {
+-            if (i > 0 && !await reader.NextResultAsync(ct))
+-                throw new InvalidOperationException("Missing sync position result.");
+-            var page = pages[i] = [];
+-            while (await reader.ReadAsync(ct))
+-                page.Add(new SyncPosition(reader.GetFieldValue<DateTimeOffset>(0).UtcDateTime, reader.GetGuid(1)));
+-        }
+-        return pages;
+-    }
+-
+     public static string ScopeOf(CallerContext caller, IReadOnlyList<Guid> stores, bool mobile, string generation)
+     {
+         var sb = new StringBuilder(mobile ? "mobile|" : string.Empty);
+@@ -420,23 +405,21 @@
+             var session = new SyncSessionContext(conn, tx, caller, ctx.RequestServices, stores, mobile);
+
+             var checkpoint = await cursor.BindScopeAndCheckHistoryAsync(session, token);
+-            var allowed = SyncFeed.Entities.Where(e => caller.Can(e.Permission));
+-            foreach (var group in allowed.Chunk(SyncFeed.PositionBatchSize))
++            foreach (var entity in SyncFeed.Entities.Where(e => caller.Can(e.Permission)))
+             {
+-                if (remaining == 0) break;
+-                var pages = await SyncFeed.ReadPositionsAsync(session, group, cursor, horizon, remaining + 1, token);
+-                for (var i = 0; i < group.Length && remaining > 0; i++)
++                if (remaining == 0)
+                 {
+-                    var entity = group[i];
+-                    var page = pages[i];
+-                    // Earlier entities may have consumed part of this batch's original budget.
+-                    if (page.Count > remaining)
+-                    {
+-                        page.RemoveRange(remaining, page.Count - remaining);
+-                        more = true;
+-                    }
+-                    if (page.Count == 0) continue;
++                    more = true;
++                    break;
++                }
++
++                var after = cursor.Entities.GetValueOrDefault(entity.Name);
++                var page = await entity.PageAsync(session, after, horizon, remaining + 1, token);
++                var full = page.Count > remaining;
++                if (full) page.RemoveAt(remaining);
+
++                if (page.Count > 0)
++                {
+                     var views = await entity.PresentAsync(session, page.Select(p => p.Id).ToList(), token);
+                     cursor.Entities[entity.Name] = page[^1];
+                     foreach (var pos in page)
+@@ -448,6 +431,7 @@
+                         }
+                     }
+                 }
++                more |= full;
+             }
+
+             if (remaining == 0)

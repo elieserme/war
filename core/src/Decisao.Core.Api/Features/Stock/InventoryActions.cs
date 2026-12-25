@@ -42,11 +42,11 @@ public static partial class StockDocumentsEndpoints
             if (scope == "category")
             {
                 qb.Push(" and category_id in ");
-                ProductsEndpoints.PushSubcategoriesSql(qb, caller.CompanyId, count.GetGuid("categoryId")!.Value);
+                ProductsEndpoints.PushSubcategoriesSql(qb, caller, count.GetGuid("categoryId")!.Value);
             }
             qb.Push(" order by name");
-            await using var cmd = qb.BuildCommand(tx.Connection, tx.Transaction);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = tx.Connection.Sql(qb.Sql, tx.Transaction);
+            await using var r = await cmd.ExecuteReaderAsync([.. qb.Parameters], cancellationToken: ct);
             while (await r.ReadAsync(ct)) productIds.Add(r.GetGuid(0));
         }
 
@@ -210,10 +210,8 @@ public static partial class StockDocumentsEndpoints
     private static async Task<Dictionary<Guid, decimal>> LoadWarehouseBalancesAsync(DbWriteTx tx, Guid warehouseId, CancellationToken ct)
     {
         var map = new Dictionary<Guid, decimal>();
-        await using var cmd = tx.CreateCommand("select product_id, quantity from stock_balance where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and warehouse_id = $2");
-        cmd.Parameters.AddWithValue(tx.TenantId);
-        cmd.Parameters.AddWithValue(warehouseId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var cmd = tx.Sql("select product_id, quantity from stock_balance where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and warehouse_id = $2");
+        await using var r = await cmd.ExecuteReaderAsync([tx.TenantId, warehouseId], cancellationToken: ct);
         while (await r.ReadAsync(ct))
             map[r.GetGuid(0)] = r.GetDecimal(1);
         return map;

@@ -59,22 +59,14 @@ public static partial class FinanceEndpoints
                 CashSessionId: source.CashSessionId,
                 ReversalOf: id), ct);
 
-            await using (var mark = tx.CreateCommand("update financial_transaction set reversed_at = $1 where tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and id = $3"))
-            {
-                mark.Parameters.AddWithValue(tx.Now);
-                mark.Parameters.AddWithValue(caller.CompanyId);
-                mark.Parameters.AddWithValue(id);
-                await mark.ExecuteNonQueryAsync(ct);
-            }
+            await tx.Sql("update financial_transaction set reversed_at = $1 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $2 and deleted_at is null) and id = $3").ExecuteAsync([tx.Now, caller.CompanyId, id], ct);
 
             if (source.Kind == "settlement" && source.InstallmentId is Guid installmentId)
             {
                 Guid? titleId = null;
-                await using (var tidCmd = tx.CreateCommand("select title_id from active_financial_installment where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 for update"))
                 {
-                    tidCmd.Parameters.AddWithValue(caller.CompanyId);
-                    tidCmd.Parameters.AddWithValue(installmentId);
-                    if (await tidCmd.ExecuteScalarAsync(ct) is Guid g) titleId = g;
+                    var tidCmd = tx.Sql("select title_id from active_financial_installment where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and id = $3 for update");
+                    if (await tidCmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, installmentId], ct) is Guid g) titleId = g;
                 }
 
                 if (titleId.HasValue)
@@ -83,17 +75,16 @@ public static partial class FinanceEndpoints
                     // Reopening this principal would count the same refund twice.
                     if (before?.GetString("sourceType") == "purchase_receipt" && before.GetGuid("sourceId") is Guid receiptId)
                     {
-                        await using var credit = tx.CreateCommand("""
-                            select 1 from active_financial_title where tenant_id = public.core_tenant($1)
-                              and company_uuid = public.core_company($1) and source_type = 'purchase_return'
-                              and source_id = $2 and status <> 'cancelled' limit 1
+                        var credit = tx.Sql("""
+                            select 1 from active_financial_title where tenant_id = $1 and company_uuid = $2
+                              and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                              and source_type = 'purchase_return'
+                              and source_id = $3 and status <> 'cancelled' limit 1
                             """);
-                        credit.Parameters.AddWithValue(caller.CompanyId);
-                        credit.Parameters.AddWithValue(receiptId);
-                        if (await credit.ExecuteScalarAsync(ct) != null)
+                        if (await credit.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, receiptId], ct) != null)
                             throw ProblemException.Conflict("supplier_credit", "Compra com crédito de devolução vinculado.");
                     }
-                    await using (var updInst = tx.CreateCommand("""
+                    await tx.Sql("""
                         update active_financial_installment
                         set paid_amount = greatest(paid_amount - $1, 0),
                             interest_amount = greatest(interest_amount - $2, 0),
@@ -106,19 +97,18 @@ public static partial class FinanceEndpoints
                             end,
                             paid_at = case when greatest(paid_amount - $1, 0) = 0 then null else paid_at end,
                             updated_at = $5, updated_by = $6
-                        where tenant_id = public.core_tenant($7) and company_uuid = public.core_company($7) and id = $8
-                        """))
-                    {
-                        updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(source.Principal ?? 0m));
-                        updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(source.Interest ?? 0m));
-                        updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(source.Fine ?? 0m));
-                        updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(source.Discount ?? 0m));
-                        updInst.Parameters.AddWithValue(tx.Now);
-                        updInst.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-                        updInst.Parameters.AddWithValue(caller.CompanyId);
-                        updInst.Parameters.AddWithValue(installmentId);
-                        await updInst.ExecuteNonQueryAsync(ct);
-                    }
+                        where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $7 and deleted_at is null)
+                          and id = $8
+                        """).ExecuteAsync([
+                        FinanceLedgerService.Scale2(source.Principal ?? 0m),
+                        FinanceLedgerService.Scale2(source.Interest ?? 0m),
+                        FinanceLedgerService.Scale2(source.Fine ?? 0m),
+                        FinanceLedgerService.Scale2(source.Discount ?? 0m),
+                        tx.Now,
+                        tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId,
+                        caller.CompanyId,
+                        installmentId
+                    ], ct);
 
                     await RefreshTitleStatusAsync(tx, titleId.Value, ct);
                     if (before is not null)
@@ -131,15 +121,12 @@ public static partial class FinanceEndpoints
             }
 
             FinancialTransactionResponse reversal;
-            await using (var read = tx.CreateCommand($"""
-                select {TransactionSelectCols} from financial_transaction
-                where tenant_id = $1 and company_uuid = $2 and id = $3 and deleted_at is null
-                """))
             {
-                read.Parameters.AddWithValue(caller.TenantId);
-                read.Parameters.AddWithValue(caller.CompanyUuid);
-                read.Parameters.AddWithValue(reversalId);
-                await using var row = await read.ExecuteReaderAsync(ct);
+                var read = tx.Sql($"""
+                    select {TransactionSelectCols} from financial_transaction
+                    where tenant_id = $1 and company_uuid = $2 and id = $3 and deleted_at is null
+                    """);
+                await using var row = await read.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, reversalId], cancellationToken: ct);
                 if (!await row.ReadAsync(ct)) throw ProblemException.NotFound();
                 reversal = ReadTransaction(row);
             }

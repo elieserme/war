@@ -1,6 +1,5 @@
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Logging;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Auth;
 
@@ -240,28 +239,22 @@ public static class PermissionCatalog
     public static async Task SyncPermissionsAsync(DbSession db, ILogger logger, CancellationToken ct = default)
     {
         await using var tx = await db.BeginWriteAsync(string.Empty, Guid.Empty, ct);
-        await using var batch = new NpgsqlBatch(tx.Connection, tx.Transaction);
+        var batch = new PgWriteBatch(tx);
 
         foreach (var p in Permissions)
         {
-            var cmd = new NpgsqlBatchCommand("""
+            batch.Add("""
                 insert into public.permission (code, module, description)
                 values ($1, $2, $3)
                 on conflict (code) do update
                   set module = excluded.module,
                       description = excluded.description
-                """);
-            cmd.Parameters.AddWithValue(p.Code);
-            cmd.Parameters.AddWithValue(p.Module);
-            cmd.Parameters.AddWithValue(p.Description);
-            batch.BatchCommands.Add(cmd);
+                """, [p.Code, p.Module, p.Description]);
         }
 
-        var cleanup = new NpgsqlBatchCommand("delete from public.permission where not (code = any($1::text[]))");
-        cleanup.Parameters.AddWithValue(Permissions.Select(p => p.Code).ToArray());
-        batch.BatchCommands.Add(cleanup);
+        batch.Add("delete from public.permission where not (code = any($1::text[]))", [Permissions.Select(p => p.Code).ToArray()]);
 
-        await batch.ExecuteNonQueryAsync(ct);
+        await batch.ExecuteAsync(ct);
         await tx.CommitAsync(ct);
         ApiLog.PermissionsSynced(logger, Permissions.Length);
     }

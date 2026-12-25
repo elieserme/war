@@ -15,15 +15,13 @@ public static partial class SalesEndpoints
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "sales.read", ct);
         await using var tx = await db.BeginWriteAsync(caller, ct);
         await FindVisibleForUpdateAsync(tx, caller, id, ct);
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             select body from operation_receipt
             where tenant_id=$1 and company_uuid=$2 and document_id=$3 and kind='sale_return' and deleted_at is null
             order by created_at desc,id desc
             """);
-        OperationReceipt.Scope(cmd, caller);
-        cmd.Parameters.AddWithValue(id);
         var list = new JsonArray();
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: ct);
         while (await r.ReadAsync(ct)) list.Add(JsonNode.Parse(r.GetString(0)));
         return Results.Text(list.ToJsonString(), "application/json");
     }
@@ -77,15 +75,12 @@ public static partial class SalesEndpoints
 
         Guid session, account;
         decimal opening;
-        await using (var cash = tx.CreateCommand("""
-            select id, financial_account_id, opening_amount from cash_session
-            where tenant_id=$1 and company_uuid=$2 and store_id=$3 and operator_id=$4 and status='open' for update
-            """))
         {
-            OperationReceipt.Scope(cash, caller);
-            cash.Parameters.AddWithValue(order.GetGuid("storeId")!.Value);
-            cash.Parameters.AddWithValue(caller.UserId);
-            await using var reader = await cash.ExecuteReaderAsync(ct);
+            var cash = tx.Sql("""
+                select id, financial_account_id, opening_amount from cash_session
+                where tenant_id=$1 and company_uuid=$2 and store_id=$3 and operator_id=$4 and status='open' for update
+                """);
+            await using var reader = await cash.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, order.GetGuid("storeId")!.Value, caller.UserId], cancellationToken: ct);
             if (!await reader.ReadAsync(ct)) throw ProblemException.Conflict("cash_session_required", "Abra seu caixa na loja.");
             session = reader.GetGuid(0);
             account = reader.GetGuid(1);
@@ -110,20 +105,18 @@ public static partial class SalesEndpoints
 
     private static async Task CheckReturnAsync(DbWriteTx tx, CallerContext caller, Guid sale, decimal total, CancellationToken ct)
     {
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             select coalesce(sum(paid_amount),0),bool_and(status='paid')
             from (select paid_amount,status from financial_title
                   where tenant_id=$1 and company_uuid=$2 and source_type='sales_order' and source_id=$3
                   and deleted_at is null and status <> 'cancelled' for update) paid
             """);
-        OperationReceipt.Scope(cmd, caller);
-        cmd.Parameters.AddWithValue(sale);
-        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        await using (var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, sale], cancellationToken: ct))
         {
             if (!await r.ReadAsync(ct) || r.GetDecimal(0) < total || r.IsDBNull(1) || !r.GetBoolean(1))
                 throw ProblemException.Conflict("settlement_required", "A venda precisa estar paga.");
         }
-        await using var fiscal = tx.CreateCommand("""
+        var fiscal = tx.Sql("""
             select kind from fiscal_document where tenant_id=$1 and company_uuid=$2 and source_type='sales_order'
                 and source_id=$3 and deleted_at is null and (kind='nfse' or cancel_requested_at is not null or cancelled_at is not null)
             union all
@@ -133,9 +126,7 @@ public static partial class SalesEndpoints
                 and d.cancel_status is not null and d.cancel_status <> 'rejected'
             limit 1
             """);
-        OperationReceipt.Scope(fiscal, caller);
-        fiscal.Parameters.AddWithValue(sale);
-        if (await fiscal.ExecuteScalarAsync(ct) is string kind)
+        if (await fiscal.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, sale], ct) is string kind)
             throw ProblemException.Conflict(kind == "nfse" ? "nfse_dispatch_conflict" : kind + "_cancellation_conflict",
                 "Confira a situação do documento fiscal antes de devolver.");
     }

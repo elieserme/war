@@ -1,0 +1,189 @@
+--- src/Decisao.Core.Api/Features/Sync/SyncCursor.cs
++++ src/Decisao.Core.Api/Features/Sync/SyncCursor.cs
+@@ -48,17 +48,15 @@
+                        select 1 from audit_revision where tenant_id = $1 and company_uuid = $2 and id = $4),
+                    set_config('core.tenant_id', $1::uuid::text, true),
+                    set_config('core.company_uuid', $2::uuid::text, true)
+-            from company
+-            where tenant_id = $1 and company_uuid = $2 and id = $5 and deleted_at is null
+             """, session.Transaction);
+         await using var row = await cmd.ExecuteReaderAsync([
+             session.Caller.TenantId,
+             session.Caller.CompanyUuid,
+             PgSql.Typed(NpgsqlDbType.Uuid, Checkpoint),
+-            Deletes,
+-            session.Caller.CompanyId
++            Deletes
+         ], cancellationToken: ct);
+-        if (!await row.ReadAsync(ct) || !row.GetBoolean(1) || !row.GetBoolean(2)) throw Reset();
++        await row.ReadAsync(ct);
++        if (!row.GetBoolean(1) || !row.GetBoolean(2)) throw Reset();
+         return row.IsDBNull(0) ? null : row.GetGuid(0);
+     }
+
+--- src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs
++++ src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs
+@@ -48,8 +48,8 @@
+     public virtual string? AuditType => null;
+
+     public abstract SqlQueryBuilder BuildPage(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take);
+-    public abstract Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct);
+-    public virtual Task<List<Guid>> AliveAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct) => Task.FromResult(new List<Guid>());
++    public abstract Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct);
++    public virtual Task<List<Guid>> AliveAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct) => Task.FromResult(new List<Guid>());
+
+     protected static SqlQueryBuilder Positions(
+         SyncSessionContext s,
+@@ -78,13 +78,13 @@
+     protected static async Task<List<Guid>> QueryAliveIdsAsync(
+         SyncSessionContext s,
+         string table,
+-        Guid[] ids,
++        IReadOnlyList<Guid> ids,
+         CancellationToken ct)
+     {
+-        if (ids.Length == 0) return [];
+-        var cmd = s.Connection.Sql($"select id from {table} where tenant_id = $1 and company_uuid = $2 and id = any($3) and deleted_at is null", s.Transaction);
++        if (ids.Count == 0) return [];
++        var cmd = s.Connection.Sql($"select id from {table} where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2) and deleted_at is null", s.Transaction);
+         var list = new List<Guid>();
+-        await using var r = await cmd.ExecuteReaderAsync([s.Caller.TenantId, s.Caller.CompanyUuid, ids], cancellationToken: ct);
++        await using var r = await cmd.ExecuteReaderAsync([s.Caller.CompanyId, ids.ToArray()], cancellationToken: ct);
+         while (await r.ReadAsync(ct))
+             list.Add(r.GetGuid(0));
+         return list;
+@@ -97,12 +97,6 @@
+     Action<SyncSessionContext, SqlQueryBuilder>? extraScope = null)
+     : SyncEntity(name, spec.ActionPermission("read"))
+ {
+-    private readonly string _selectByIds = $"""
+-        select id, {string.Join(", ", spec.Fields.Select(f => f.SqlColumn))}
+-        from {spec.Table}
+-        where tenant_id = $1 and company_uuid = $2 and id = any($3) and deleted_at is null
+-        """;
+-
+     public override string? AuditType => spec.Entity;
+
+     public override SqlQueryBuilder BuildPage(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take) =>
+@@ -112,11 +106,13 @@
+             extraScope?.Invoke(s, qb);
+         }, after, horizon, take);
+
+-    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct)
+-    {
+-        if (ids.Length == 0) return [];
+-        var cmd = s.Connection.Sql(_selectByIds, s.Transaction);
+-        var rows = await GenericCrudEngine.ReadRecordsAsync(cmd, [s.Caller.TenantId, s.Caller.CompanyUuid, ids], spec, ct);
++    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct)
++    {
++        if (ids.Count == 0) return [];
++        var cols = "id, " + string.Join(", ", spec.Fields.Select(f => f.SqlColumn));
++        var cmd = s.Connection.Sql($"select {cols} from {spec.Table} where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2) and deleted_at is null", s.Transaction);
++
++        var rows = await GenericCrudEngine.ReadRecordsAsync(cmd, [s.Caller.CompanyId, ids.ToArray()], spec, ct);
+         await GenericCrudEngine.LoadChildrenAsync(s.Connection, s.Caller.CompanyId, rows, ct, s.Transaction);
+         if (spec.Hooks is not null)
+             await spec.Hooks.PreloadAsync(s.Connection, s.Transaction, s.Caller, rows, ct);
+@@ -127,7 +123,7 @@
+         return dict;
+     }
+
+-    public override Task<List<Guid>> AliveAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct) =>
++    public override Task<List<Guid>> AliveAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct) =>
+         QueryAliveIdsAsync(s, spec.Table, ids, ct);
+ }
+
+@@ -143,19 +139,19 @@
+             }
+         }, after, horizon, take);
+
+-    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct)
+-    {
+-        if (ids.Length == 0) return [];
++    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct)
++    {
++        if (ids.Count == 0) return [];
+         var canCost = s.Caller.Can(ProductsEndpoints.ViewCostPermission);
+         var cmd = s.Connection.Sql("""
+             select b.id, b.product_id, b.warehouse_id, w.store_id, b.quantity, b.reserved_quantity, b.average_cost, b.last_movement_at
+             from stock_balance b
+             join active_warehouse w on w.company_uuid = b.company_uuid and w.id = b.warehouse_id
+-            where b.tenant_id = $1 and b.company_uuid = $2 and b.id = any($3)
++            where b.tenant_id = public.core_tenant($1) and b.company_uuid = public.core_company($1) and b.id = any($2)
+             """, s.Transaction);
+
+-        var dict = new Dictionary<Guid, JsonNode?>(ids.Length);
+-        await using var r = await cmd.ExecuteReaderAsync([s.Caller.TenantId, s.Caller.CompanyUuid, ids], cancellationToken: ct);
++        var dict = new Dictionary<Guid, JsonNode?>();
++        await using var r = await cmd.ExecuteReaderAsync([s.Caller.CompanyId, ids.ToArray()], cancellationToken: ct);
+         while (await r.ReadAsync(ct))
+         {
+             var id = r.GetGuid(0);
+@@ -194,18 +190,18 @@
+                 qb.Push(" and (t.status = 'open' or t.opened_at >= ").Bind(DateTimeOffset.UtcNow.AddDays(-SyncFeed.Window)).Push(")");
+         }, after, horizon, take);
+
+-    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct)
+-    {
+-        if (ids.Length == 0) return [];
++    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct)
++    {
++        if (ids.Count == 0) return [];
+         var cmd = s.Connection.Sql("""
+             select id, store_id, financial_account_id, operator_id, status, opened_at, opening_amount,
+                    closed_at, closing_amount_declared, closing_amount_expected, difference, closing_summary::text, notes, late_cash
+             from cash_session
+-            where tenant_id = $1 and company_uuid = $2 and id = any($3)
++            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2)
+             """, s.Transaction);
+
+-        var dict = new Dictionary<Guid, JsonNode?>(ids.Length);
+-        await using var r = await cmd.ExecuteReaderAsync([s.Caller.TenantId, s.Caller.CompanyUuid, ids], cancellationToken: ct);
++        var dict = new Dictionary<Guid, JsonNode?>();
++        await using var r = await cmd.ExecuteReaderAsync([s.Caller.CompanyId, ids.ToArray()], cancellationToken: ct);
+         while (await r.ReadAsync(ct))
+         {
+             var resp = CashSessionsEndpoints.ReadSession(r);
+@@ -215,7 +211,7 @@
+         return dict;
+     }
+
+-    public override Task<List<Guid>> AliveAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct) =>
++    public override Task<List<Guid>> AliveAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct) =>
+         QueryAliveIdsAsync(s, "cash_session", ids, ct);
+ }
+
+@@ -441,7 +437,7 @@
+                     }
+                     if (page.Count == 0) continue;
+
+-                    var views = await entity.PresentAsync(session, page.Select(p => p.Id).ToArray(), token);
++                    var views = await entity.PresentAsync(session, page.Select(p => p.Id).ToList(), token);
+                     cursor.Entities[entity.Name] = page[^1];
+                     foreach (var pos in page)
+                     {
+@@ -470,13 +466,13 @@
+                         select r.revision_id, r.entity_type, r.entity_id, v."timestamp"
+                         from audit_record r
+                         join audit_revision v on v.company_uuid = r.company_uuid and v.id = r.revision_id
+-                        where r.tenant_id = $1 and r.company_uuid = $2 and r.rev_type = 2 and r.revision_id > $3 and r.entity_type = any($4)
++                        where r.tenant_id = public.core_tenant($1) and r.company_uuid = public.core_company($1) and r.rev_type = 2 and r.revision_id > $2 and r.entity_type = any($3)
+                         order by r.revision_id
+                         limit {remaining + 1}
+                         """, tx);
+
+                     var rawDeletes = new List<(long RevId, string EntityType, Guid EntityId, long Timestamp)>();
+-                    await using (var r = await delCmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, cursor.Deletes, kinds], cancellationToken: token))
++                    await using (var r = await delCmd.ExecuteReaderAsync([caller.CompanyId, cursor.Deletes, kinds], cancellationToken: token))
+                     {
+                         while (await r.ReadAsync(token))
+                             rawDeletes.Add((r.GetInt64(0), r.GetString(1), r.GetGuid(2), r.GetInt64(3)));
+@@ -492,7 +488,7 @@
+                         var alive = new HashSet<Guid>();
+                         foreach (var grp in found.GroupBy(d => d.EntityType))
+                         {
+-                            var aliveIds = await byType[grp.Key].AliveAsync(session, grp.Select(d => d.EntityId).Distinct().ToArray(), token);
++                            var aliveIds = await byType[grp.Key].AliveAsync(session, grp.Select(d => d.EntityId).Distinct().ToList(), token);
+                             alive.UnionWith(aliveIds);
+                         }
+                         cursor.Deletes = found[^1].RevId;

@@ -29,7 +29,7 @@ internal static class NfceIssues
 
         var page = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select j.document_id, j.sale_id, j.access_key, j.status, j.code, j.attempts,
                        j.cancel_status, j.cancel_code, j.cancel_attempts, j.rechecked
                 from fiscal_issuer i
@@ -48,11 +48,12 @@ internal static class NfceIssues
                 where i.tenant_id = $1 and i.company_uuid = $2 and i.id = $3
                   and i.deleted_at is null and s.deleted_at is null
                 order by j.document_id
-                """, conn);
-            EstablishmentProfile.BindStore(cmd, caller, storeId);
-            cmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, after is null ? DBNull.Value : cursor);
-            cmd.Parameters.AddWithValue(PageSize + 1);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([
+                caller.TenantId, caller.CompanyUuid, storeId,
+                PgSql.Typed(NpgsqlDbType.Uuid, after is null ? DBNull.Value : cursor),
+                PageSize + 1
+            ], cancellationToken: token);
             if (!await r.ReadAsync(token)) throw ProblemException.NotFound();
             var items = new List<NfceIssue>();
             do

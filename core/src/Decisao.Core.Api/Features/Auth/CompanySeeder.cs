@@ -70,7 +70,7 @@ public static class CompanySeeder
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         Guid ownerRoleId = Guid.Empty;
 
-        await using var batch = new NpgsqlBatch(tx.Connection, tx.Transaction);
+        var batch = new PgWriteBatch(tx);
 
         foreach (var r in PermissionCatalog.SystemRoles)
         {
@@ -78,35 +78,18 @@ public static class CompanySeeder
             if (r.Code == PermissionCatalog.OwnerRole)
                 ownerRoleId = id;
 
-            var cmd = new NpgsqlBatchCommand("""
+            batch.Add("""
                 insert into role (company_uuid, id, created_at, created_by, updated_at, updated_by, code, name, description, is_system, permission_codes)
                 values (public.core_company($1), $2, $3, $4, $3, $4, $5, $6, $7, true, $8)
-                """);
-            cmd.Parameters.AddWithValue(companyId);
-            cmd.Parameters.AddWithValue(id);
-            cmd.Parameters.AddWithValue(now);
-            cmd.Parameters.AddWithValue(actor);
-            cmd.Parameters.AddWithValue(r.Code);
-            cmd.Parameters.AddWithValue(r.Name);
-            cmd.Parameters.AddWithValue(r.Description);
-            cmd.Parameters.AddWithValue(r.Permissions);
-            batch.BatchCommands.Add(cmd);
+                """, [companyId, id, now, actor, r.Code, r.Name, r.Description, r.Permissions]);
         }
 
         foreach (var u in Units)
         {
-            var cmd = new NpgsqlBatchCommand("""
+            batch.Add("""
                 insert into unit (company_uuid, id, created_at, created_by, updated_at, updated_by, code, description, decimals)
                 values (public.core_company($1), $2, $3, $4, $3, $4, $5, $6, $7)
-                """);
-            cmd.Parameters.AddWithValue(companyId);
-            cmd.Parameters.AddWithValue(Guid.CreateVersion7());
-            cmd.Parameters.AddWithValue(now);
-            cmd.Parameters.AddWithValue(actor);
-            cmd.Parameters.AddWithValue(u.Code);
-            cmd.Parameters.AddWithValue(u.Description);
-            cmd.Parameters.AddWithValue(u.Decimals);
-            batch.BatchCommands.Add(cmd);
+                """, [companyId, Guid.CreateVersion7(), now, actor, u.Code, u.Description, u.Decimals]);
         }
 
         var accounts = new Dictionary<string, Guid>(StringComparer.Ordinal);
@@ -114,18 +97,10 @@ public static class CompanySeeder
         {
             var id = Guid.CreateVersion7();
             accounts[kind] = id;
-            var cmd = new NpgsqlBatchCommand("""
+            batch.Add("""
                 insert into financial_account (company_uuid, id, created_at, created_by, updated_at, updated_by, name, kind, opening_balance, opening_date, current_balance)
                 values (public.core_company($1), $2, $3, $4, $3, $4, $5, $6, 0.00, $7, 0.00)
-                """);
-            cmd.Parameters.AddWithValue(companyId);
-            cmd.Parameters.AddWithValue(id);
-            cmd.Parameters.AddWithValue(now);
-            cmd.Parameters.AddWithValue(actor);
-            cmd.Parameters.AddWithValue(name);
-            cmd.Parameters.AddWithValue(kind);
-            cmd.Parameters.AddWithValue(today);
-            batch.BatchCommands.Add(cmd);
+                """, [companyId, id, now, actor, name, kind, today]);
         }
 
         for (var i = 0; i < PaymentMethods.Length; i++)
@@ -138,39 +113,39 @@ public static class CompanySeeder
                 "debit_card" or "credit_card" => accounts["card_receivables"],
                 _ => null
             };
-            var cmd = new NpgsqlBatchCommand("""
+            batch.Add("""
                 insert into payment_method (company_uuid, id, created_at, created_by, updated_at, updated_by, name, kind, financial_account_id,
                     fee_percent, days_to_settle, max_installments, generates_receivable, allows_change, available_in_pos, sort_order, active)
                 values (public.core_company($1), $2, $3, $4, $3, $4, $5, $6, $7, 0.0000, $8, $9, $10, $11, true, $12, true)
-                """);
-            cmd.Parameters.AddWithValue(companyId);
-            cmd.Parameters.AddWithValue(Guid.CreateVersion7());
-            cmd.Parameters.AddWithValue(now);
-            cmd.Parameters.AddWithValue(actor);
-            cmd.Parameters.AddWithValue(m.Name);
-            cmd.Parameters.AddWithValue(m.Kind);
-            cmd.Parameters.AddWithValue(accountId.HasValue ? (object)accountId.Value : DBNull.Value);
-            cmd.Parameters.AddWithValue(m.Days);
-            cmd.Parameters.AddWithValue(m.MaxInstallments);
-            cmd.Parameters.AddWithValue(m.Receivable);
-            cmd.Parameters.AddWithValue(m.Kind == "cash");
-            cmd.Parameters.AddWithValue(i + 1);
-            batch.BatchCommands.Add(cmd);
+                """, [
+                companyId,
+                Guid.CreateVersion7(),
+                now,
+                actor,
+                m.Name,
+                m.Kind,
+                accountId.HasValue ? (object)accountId.Value : DBNull.Value,
+                m.Days,
+                m.MaxInstallments,
+                m.Receivable,
+                m.Kind == "cash",
+                i + 1
+            ]);
         }
 
         foreach (var (name, installments) in PaymentTerms)
         {
-            var cmd = new NpgsqlBatchCommand("""
+            batch.Add("""
                 insert into payment_term (company_uuid, id, created_at, created_by, updated_at, updated_by, name, installments, active)
                 values (public.core_company($1), $2, $3, $4, $3, $4, $5, $6, true)
-                """);
-            cmd.Parameters.AddWithValue(companyId);
-            cmd.Parameters.AddWithValue(Guid.CreateVersion7());
-            cmd.Parameters.AddWithValue(now);
-            cmd.Parameters.AddWithValue(actor);
-            cmd.Parameters.AddWithValue(name);
-            cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = installments });
-            batch.BatchCommands.Add(cmd);
+                """, [
+                companyId,
+                Guid.CreateVersion7(),
+                now,
+                actor,
+                name,
+                PgSql.Typed(NpgsqlDbType.Jsonb, installments)
+            ]);
         }
 
         var roots = new Dictionary<string, (Guid Id, string Kind)>(StringComparer.Ordinal);
@@ -178,75 +153,41 @@ public static class CompanySeeder
         {
             var id = Guid.CreateVersion7();
             roots[code] = (id, kind);
-            var cmd = new NpgsqlBatchCommand("""
+            batch.Add("""
                 insert into financial_category (company_uuid, id, created_at, created_by, updated_at, updated_by, parent_id, code, name, kind, dre_group, is_system, active)
                 values (public.core_company($1), $2, $3, $4, $3, $4, null, $5, $6, $7, null, true, true)
-                """);
-            cmd.Parameters.AddWithValue(companyId);
-            cmd.Parameters.AddWithValue(id);
-            cmd.Parameters.AddWithValue(now);
-            cmd.Parameters.AddWithValue(actor);
-            cmd.Parameters.AddWithValue(code);
-            cmd.Parameters.AddWithValue(name);
-            cmd.Parameters.AddWithValue(kind);
-            batch.BatchCommands.Add(cmd);
+                """, [companyId, id, now, actor, code, name, kind]);
         }
 
         foreach (var (rootCode, code, name, dreGroup) in FinancialCategories)
         {
             var parent = roots[rootCode];
-            var cmd = new NpgsqlBatchCommand("""
+            batch.Add("""
                 insert into financial_category (company_uuid, id, created_at, created_by, updated_at, updated_by, parent_id, code, name, kind, dre_group, is_system, active)
                 values (public.core_company($1), $2, $3, $4, $3, $4, $5, $6, $7, $8, $9, true, true)
-                """);
-            cmd.Parameters.AddWithValue(companyId);
-            cmd.Parameters.AddWithValue(Guid.CreateVersion7());
-            cmd.Parameters.AddWithValue(now);
-            cmd.Parameters.AddWithValue(actor);
-            cmd.Parameters.AddWithValue(parent.Id);
-            cmd.Parameters.AddWithValue(code);
-            cmd.Parameters.AddWithValue(name);
-            cmd.Parameters.AddWithValue(parent.Kind);
-            cmd.Parameters.AddWithValue(dreGroup);
-            batch.BatchCommands.Add(cmd);
+                """, [companyId, Guid.CreateVersion7(), now, actor, parent.Id, code, name, parent.Kind, dreGroup]);
         }
 
         foreach (var (key, prefix) in Sequences)
         {
-            var cmd = new NpgsqlBatchCommand("""
+            batch.Add("""
                 insert into document_sequence (company_uuid, key, prefix, padding, next_value)
                 values (public.core_company($1), $2, $3, 6, 1)
-                """);
-            cmd.Parameters.AddWithValue(companyId);
-            cmd.Parameters.AddWithValue(key);
-            cmd.Parameters.AddWithValue(prefix);
-            batch.BatchCommands.Add(cmd);
+                """, [companyId, key, prefix]);
         }
 
         var storeId = Guid.CreateVersion7();
-        var storeCmd = new NpgsqlBatchCommand("""
+        batch.Add("""
             insert into store (company_uuid, id, created_at, created_by, updated_at, updated_by, name, cnpj, is_headquarters)
             values (public.core_company($1), $2, $3, $4, $3, $4, 'MATRIZ', $5, true)
-            """);
-        storeCmd.Parameters.AddWithValue(companyId);
-        storeCmd.Parameters.AddWithValue(storeId);
-        storeCmd.Parameters.AddWithValue(now);
-        storeCmd.Parameters.AddWithValue(actor);
-        storeCmd.Parameters.AddWithValue(companyId.Length == 14 ? (object)companyId : DBNull.Value);
-        batch.BatchCommands.Add(storeCmd);
+            """, [companyId, storeId, now, actor, companyId.Length == 14 ? (object)companyId : DBNull.Value]);
 
-        var whCmd = new NpgsqlBatchCommand("""
+        batch.Add("""
             insert into warehouse (company_uuid, id, created_at, created_by, updated_at, updated_by, store_id, code, name, is_default, allow_sale, active)
             values (public.core_company($1), $2, $3, $4, $3, $4, $5, 'D01', 'Principal', true, true, true)
-            """);
-        whCmd.Parameters.AddWithValue(companyId);
-        whCmd.Parameters.AddWithValue(Guid.CreateVersion7());
-        whCmd.Parameters.AddWithValue(now);
-        whCmd.Parameters.AddWithValue(actor);
-        whCmd.Parameters.AddWithValue(storeId);
-        batch.BatchCommands.Add(whCmd);
+            """, [companyId, Guid.CreateVersion7(), now, actor, storeId]);
 
-        await batch.ExecuteNonQueryAsync(ct);
+        await batch.ExecuteAsync(ct);
         return ownerRoleId;
     }
 }

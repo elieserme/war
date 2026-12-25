@@ -140,10 +140,8 @@ public static partial class FinanceEndpoints
 
     private static async Task RequireCategoryKindAsync(DbWriteTx tx, Guid categoryId, string expectedKind, string field, CancellationToken ct)
     {
-        await using var cmd = tx.CreateCommand("select kind from active_financial_category where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2");
-        cmd.Parameters.AddWithValue(tx.TenantId);
-        cmd.Parameters.AddWithValue(categoryId);
-        var kind = await cmd.ExecuteScalarAsync(ct) as string;
+        var cmd = tx.Sql("select kind from active_financial_category where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2");
+        var kind = await cmd.ExecuteScalarAsync([tx.TenantId, categoryId], ct) as string;
         if (kind is null)
             throw ProblemException.Invalid(field, "Categoria financeira não encontrada.");
         if (kind != expectedKind)

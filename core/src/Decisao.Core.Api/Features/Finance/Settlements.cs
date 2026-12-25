@@ -102,16 +102,17 @@ public static partial class FinanceEndpoints
 
         var today = TodayLocal();
         var map = new Dictionary<Guid, FinancialInstallmentResponse>();
-        await using (var cmd = tx.CreateCommand($"""
-            select {InstallmentSelectCols}
-            {InstallmentFromSql}
-            where i.tenant_id = $1 and i.company_uuid = $2 and i.id = any($3)
-            """))
         {
-            cmd.Parameters.AddWithValue(caller.TenantId);
-            cmd.Parameters.AddWithValue(caller.CompanyUuid);
-            cmd.Parameters.AddWithValue(itemsList.Select(item => item.InstallmentId).ToArray());
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = tx.Sql($"""
+                select {InstallmentSelectCols}
+                {InstallmentFromSql}
+                where i.tenant_id = $1 and i.company_uuid = $2 and i.id = any($3)
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([
+                caller.TenantId,
+                caller.CompanyUuid,
+                itemsList.Select(item => item.InstallmentId).ToArray()
+            ], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 var view = ReadInstallment(r, today);

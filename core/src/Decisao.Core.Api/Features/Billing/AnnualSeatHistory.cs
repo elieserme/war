@@ -16,7 +16,7 @@ internal static partial class AnnualSeats
         Guid cursor = default;
         if (ctx.Request.Query.ContainsKey("after") && !Guid.TryParse(ctx.Request.Query["after"], out cursor))
             throw ProblemException.Invalid("after", "Cursor inválido.");
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             select r.body,i.status,i.paid_at,i.refunded,
                 (select max(f.created_at) from invoice_refund f where f.tenant_id=$1 and f.company_uuid=$2 and f.invoice_id=i.id),
                 (select max(n.cumulative_amount) from refund_notice n where n.tenant_id=$1 and n.company_uuid=$2
@@ -30,11 +30,12 @@ internal static partial class AnnualSeats
                 where b.tenant_id=$1 and b.company_uuid=$2 and b.id=$3 and b.deleted_at is null))
             order by a.created_at desc,a.id desc limit 21
             """);
-        OperationReceipt.Scope(cmd, caller);
-        cmd.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Uuid, cursor == Guid.Empty ? DBNull.Value : cursor);
         var items = new JsonArray();
         string? next = null;
-        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        await using var reader = await cmd.ExecuteReaderAsync([
+            caller.TenantId, caller.CompanyUuid,
+            PgSql.Typed(NpgsqlTypes.NpgsqlDbType.Uuid, cursor == Guid.Empty ? DBNull.Value : cursor)
+        ], cancellationToken: ct);
         while (await reader.ReadAsync(ct))
         {
             if (items.Count == 20)

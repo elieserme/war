@@ -73,6 +73,11 @@ public sealed class ApiFixture : IAsyncLifetime
         await File.WriteAllTextAsync(Path.Combine(_directory, "jwt-public.pem"), rsa.ExportSubjectPublicKeyInfoPem());
 
         Api = await Start();
+        foreach (var table in new[] { "color", "cost_center", "service_order_question", "contract_template", "brand", "brand_model", "unit", "product_category", "product" })
+        {
+            Assert.False(await Api.Scalar<bool>("select relrowsecurity from pg_class where oid = $1::regclass", "public." + table));
+            await Api.Exec($"alter table public.{table} enable row level security, force row level security");
+        }
         Assert.Equal(0, CoreMigrator.Upgrade(AdminUrl));
 
         await using (var db = new NpgsqlConnection(AdminUrl))

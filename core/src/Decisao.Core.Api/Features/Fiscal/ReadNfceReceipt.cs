@@ -4,7 +4,6 @@ using Decisao.Core.Api.Infrastructure.Configuration;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Fiscal;
 
@@ -22,7 +21,7 @@ internal static class ReadNfceReceipt
         // Read authorization, cancellation and the exact signed artifact in one database snapshot.
         var receipt = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select coalesce(a.body,c.body), coalesce(a.digest,c.digest), c.request_hash, c.sale_id,
                        c.series_id, c.number, a.id, a.fingerprint, d.protocol, d.digest, d.access_key
                 from nfce_dispatch d
@@ -41,10 +40,8 @@ internal static class ReadNfceReceipt
                   and f.model = 65 and f.environment = 'homologation'
                   and d.deleted_at is null and c.deleted_at is null and o.deleted_at is null
                   and f.deleted_at is null and i.deleted_at is null and s.deleted_at is null
-                """, conn);
-            EstablishmentProfile.BindStore(cmd, caller, storeId);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId, id], cancellationToken: token);
             if (!await r.ReadAsync(token)) throw ProblemException.NotFound();
             if (r.IsDBNull(1) || r.IsDBNull(8) || r.IsDBNull(9)) throw SimulationDocuments.Mismatch();
             var archive = SimulationDocuments.ReadArchive(r);

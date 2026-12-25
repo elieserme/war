@@ -2,7 +2,6 @@ using System.Globalization;
 using Decisao.Core.Api.Features.Finance;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Security;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Dashboard;
 
@@ -27,14 +26,15 @@ public static partial class DashboardEndpoints
             var canAccounts = caller.Can("financial_accounts.read");
             var canStock = caller.Can("stock.read");
 
-            await using var batch = new NpgsqlBatch(conn);
+            var scoped = canSales || canStock;
+            var batch = scoped ? DbSession.CreateScopedRead(conn, caller) : new PgReadBatch(conn);
 
             if (canSales)
             {
-                batch.BatchCommands.Add(BuildSalesWhere(
-                    "select count(*), coalesce(sum(o.total), 0) from active_sales_order o", caller, from, to, storeId).BuildBatchCommand());
-                batch.BatchCommands.Add(BuildSalesWhere(
-                    "select count(*), coalesce(sum(o.total), 0) from active_sales_order o", caller, prevFrom, prevTo, storeId).BuildBatchCommand());
+                batch.Add(BuildSalesWhere(
+                    "select count(*), coalesce(sum(o.total), 0) from active_sales_order o", caller, from, to, storeId));
+                batch.Add(BuildSalesWhere(
+                    "select count(*), coalesce(sum(o.total), 0) from active_sales_order o", caller, prevFrom, prevTo, storeId));
 
                 var topQb = BuildSalesWhere("""
                     select sales.product_id, p.sku, p.name, sales.quantity, sales.total
@@ -51,14 +51,14 @@ public static partial class DashboardEndpoints
                         and p.id = sales.product_id
                     order by sales.total desc, sales.product_id limit 10
                     """);
-                batch.BatchCommands.Add(topQb.BuildBatchCommand());
+                batch.Add(topQb);
 
                 var revQb = new SqlQueryBuilder("select count(*) from active_sales_order o where o.tenant_id = ")
                     .BindTenant(caller, "o.").Push(" and o.stock_review = true and o.status <> 'cancelled'");
                 if (storeId.HasValue) revQb.Push(" and o.store_id = ").Bind(storeId.Value);
                 else if (caller.HasStoreRestriction) revQb.Push(" and o.store_id = any(").Bind(caller.Access.StoreIds).Push(")");
                 if (!caller.Can("sales.view_all")) revQb.Push(" and o.seller_id = ").Bind(caller.UserId);
-                batch.BatchCommands.Add(revQb.BuildBatchCommand());
+                batch.Add(revQb);
             }
 
             if (canOs)
@@ -70,12 +70,12 @@ public static partial class DashboardEndpoints
                 if (!caller.Can("service_orders.view_all"))
                     qb.Push(" and (technician_id = ").Bind(caller.UserId).Push(" or attendant_id = ").Bind(caller.UserId).Push(")");
                 qb.Push(" group by status");
-                batch.BatchCommands.Add(qb.BuildBatchCommand());
+                batch.Add(qb);
             }
 
             if (canTitles)
             {
-                var fCmd = new NpgsqlBatchCommand("""
+                batch.Add("""
                     select coalesce(sum(i.amount - i.paid_amount - i.credited_amount) filter (where t.kind = 'receivable' and i.due_date = $2), 0),
                            coalesce(sum(i.amount - i.paid_amount - i.credited_amount) filter (where t.kind = 'receivable' and i.due_date < $2), 0),
                            coalesce(sum(i.amount - i.paid_amount - i.credited_amount) filter (where t.kind = 'payable' and i.due_date = $2), 0),
@@ -83,24 +83,17 @@ public static partial class DashboardEndpoints
                     from active_financial_installment i
                     join active_financial_title t on t.tenant_id = i.tenant_id and t.company_uuid = i.company_uuid and t.id = i.title_id
                     where i.tenant_id = $1 and i.company_uuid = $3 and i.due_date <= $2 and i.status in ('open', 'partial')
-                    """);
-                fCmd.Parameters.AddWithValue(caller.TenantId);
-                fCmd.Parameters.AddWithValue(today);
-                fCmd.Parameters.AddWithValue(caller.CompanyUuid);
-                batch.BatchCommands.Add(fCmd);
+                    """, [caller.TenantId, today, caller.CompanyUuid]);
             }
 
             if (canAccounts)
             {
-                var bCmd = new NpgsqlBatchCommand("""
+                batch.Add("""
                     select id, name, kind, current_balance
                     from active_financial_account
                     where tenant_id = $1 and company_uuid = $2 and active and deleted_at is null
                     order by name, id
-                    """);
-                bCmd.Parameters.AddWithValue(caller.TenantId);
-                bCmd.Parameters.AddWithValue(caller.CompanyUuid);
-                batch.BatchCommands.Add(bCmd);
+                    """, [caller.TenantId, caller.CompanyUuid]);
             }
 
             if (canStock)
@@ -113,7 +106,7 @@ public static partial class DashboardEndpoints
                 if (storeId.HasValue)
                     qb.Push(" and b.warehouse_id in (select w.id from active_warehouse w where w.company_uuid = p.company_uuid and w.store_id = ").Bind(storeId.Value).Push(")");
                 qb.Push("), 0) < p.min_stock");
-                batch.BatchCommands.Add(qb.BuildBatchCommand());
+                batch.Add(qb);
             }
 
             var zeroFig = new SalesPeriodFigure(0, "0.00", "0.00");
@@ -126,10 +119,10 @@ public static partial class DashboardEndpoints
             DashboardAccountBalance[]? accounts = null;
             long lowStock = 0;
 
-            if (batch.BatchCommands.Count > 0)
+            if (batch.Count > 0)
             {
                 await using var r = await batch.ExecuteReaderAsync(token);
-                var first = true;
+                var first = !scoped;
 
                 async Task AdvanceAsync()
                 {

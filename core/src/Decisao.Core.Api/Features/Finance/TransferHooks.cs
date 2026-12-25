@@ -44,16 +44,15 @@ public static partial class FinanceEndpoints
         public async Task BeforeDeleteAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct)
         {
             var txs = new List<(Guid Id, Guid AccountId, string Direction, decimal Amount, string Description)>();
-            await using (var cmd = tx.CreateCommand("""
-                select id, account_id, direction, amount, description
-                from financial_transaction
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and transfer_id = $2 and reversed_at is null and reversal_of is null
-                order by id for update
-                """))
             {
-                cmd.Parameters.AddWithValue(tx.TenantId);
-                cmd.Parameters.AddWithValue(record.Id!.Value);
-                await using var r = await cmd.ExecuteReaderAsync(ct);
+                var cmd = tx.Sql("""
+                    select id, account_id, direction, amount, description
+                    from financial_transaction
+                    where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                      and transfer_id = $2 and reversed_at is null and reversal_of is null
+                    order by id for update
+                    """);
+                await using var r = await cmd.ExecuteReaderAsync([tx.TenantId, record.Id!.Value], cancellationToken: ct);
                 while (await r.ReadAsync(ct))
                     txs.Add((r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetDecimal(3), r.GetString(4)));
             }
@@ -71,11 +70,7 @@ public static partial class FinanceEndpoints
                     TransferId: record.Id,
                     ReversalOf: t.Id), ct);
 
-                await using var mark = tx.CreateCommand("update financial_transaction set reversed_at = $1 where tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and id = $3");
-                mark.Parameters.AddWithValue(tx.Now);
-                mark.Parameters.AddWithValue(tx.TenantId);
-                mark.Parameters.AddWithValue(t.Id);
-                await mark.ExecuteNonQueryAsync(ct);
+                await tx.Sql("update financial_transaction set reversed_at = $1 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $2 and deleted_at is null) and id = $3").ExecuteAsync([tx.Now, tx.TenantId, t.Id], ct);
             }
         }
     }

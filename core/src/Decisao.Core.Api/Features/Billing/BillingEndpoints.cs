@@ -1,10 +1,10 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Text.Json.Serialization;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
 using Decisao.Core.Api.Infrastructure.Serialization;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Billing;
 
@@ -79,15 +79,15 @@ public static class BillingEndpoints
     {
         var plans = await db.ReadGlobalAsync(async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, code, name, description, price, max_users, max_stores, max_fiscal_documents,
                        active, public, is_default, sort_order
                 from plan
                 where active = true and public = true
                 order by sort_order asc, price asc
-                """, conn);
+                """);
             var list = new List<BillingPlanResponse>();
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            await using var r = await cmd.ExecuteReaderAsync([], cancellationToken: token);
             while (await r.ReadAsync(token))
                 list.Add(ReadPlan(r));
             return list.ToArray();
@@ -104,7 +104,7 @@ public static class BillingEndpoints
         return Results.Json(sub, AppJsonContext.Default.JsonObject);
     }
 
-    internal static BillingPlanResponse ReadPlan(NpgsqlDataReader r) => new(
+    internal static BillingPlanResponse ReadPlan(DbDataReader r) => new(
         Id: r.GetGuid(0).ToString(),
         Code: r.GetString(1),
         Name: r.GetString(2),

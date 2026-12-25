@@ -28,17 +28,12 @@ public static partial class BillingParityEndpoints
         var amount = payment.RefundedAmount is > 0 ? payment.RefundedAmount.Value : payment.TransactionAmount;
         if (amount <= 0 || amount > payment.TransactionAmount || amount != Round2(amount) ||
             string.IsNullOrWhiteSpace(payment.Id) || payment.Id.Length > 50) return;
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             insert into refund_notice (tenant_id, company_uuid, id, invoice_id, payment_id, cumulative_amount, received_at)
             values (public.core_tenant($1), public.core_company($1), $2, $3, $4, $5, now())
             on conflict (tenant_id, company_uuid, invoice_id, payment_id, cumulative_amount) do nothing
-            """, conn, tx);
-        cmd.Parameters.AddWithValue(companyId);
-        cmd.Parameters.AddWithValue(Guid.CreateVersion7());
-        cmd.Parameters.AddWithValue(invoice);
-        cmd.Parameters.AddWithValue(payment.Id);
-        cmd.Parameters.AddWithValue(amount);
-        await cmd.ExecuteNonQueryAsync(ct);
+            """, tx);
+        await cmd.ExecuteAsync([companyId, Guid.CreateVersion7(), invoice, payment.Id, amount], ct);
     }
 
     private static async Task<IResult> PendingReviewsAsync(HttpContext ctx, DbSession db, CancellationToken ct)
@@ -47,7 +42,7 @@ public static partial class BillingParityEndpoints
         ctx.Response.Headers.CacheControl = "no-store";
         var items = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 with latest as (
                     select distinct on (n.invoice_id, n.payment_id)
                         n.invoice_id, n.cumulative_amount, n.received_at, n.dismissed_at
@@ -60,11 +55,9 @@ public static partial class BillingParityEndpoints
                 )
                 select invoice_id, max(cumulative_amount), max(received_at)
                 from latest where dismissed_at is null group by invoice_id order by max(received_at) desc, invoice_id
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.TenantId);
-            cmd.Parameters.AddWithValue(caller.CompanyUuid);
+                """);
             var rows = new JsonArray();
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid], cancellationToken: token);
             while (await r.ReadAsync(token))
             {
                 var invoice = r.GetGuid(0);
@@ -85,12 +78,11 @@ public static partial class BillingParityEndpoints
     private static async Task<Guid> BillingTenantAsync(NpgsqlConnection conn, NpgsqlTransaction? tx,
         Guid company, Guid expected, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select t.id from tenant t join company c on c.tenant_id = t.id and c.id = t.billing_company_id
             where c.company_uuid = $1 and c.deleted_at is null
-            """, conn, tx);
-        cmd.Parameters.AddWithValue(company);
-        if (await cmd.ExecuteScalarAsync(ct) is not Guid resolved || resolved != expected)
+            """, tx);
+        if (await cmd.ExecuteScalarAsync([company], ct) is not Guid resolved || resolved != expected)
             throw ProblemException.NotFound();
         return resolved;
     }
@@ -103,18 +95,15 @@ public static partial class BillingParityEndpoints
         var result = await db.ReadGlobalAsync(async (conn, token) =>
         {
             var scope = await BillingTenantAsync(conn, null, company, tenant, token);
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select i.mp_payment_id, n.payment_id, n.cumulative_amount, n.dismissed_at, n.administrator_id, n.reason
                 from invoice i
                 left join refund_notice n on (n.tenant_id,n.company_uuid,n.invoice_id) = (i.tenant_id,i.company_uuid,i.id)
                     and n.deleted_at is null
                 where i.tenant_id = $1 and i.company_uuid = $2 and i.id = $3
                 order by n.payment_id, n.cumulative_amount desc
-                """, conn);
-            cmd.Parameters.AddWithValue(scope);
-            cmd.Parameters.AddWithValue(company);
-            cmd.Parameters.AddWithValue(invoice);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([scope, company, invoice], cancellationToken: token);
             if (!await r.ReadAsync(token)) throw ProblemException.NotFound();
             var approved = r.IsDBNull(0) ? null : r.GetString(0);
             var pending = new JsonArray();
@@ -164,26 +153,18 @@ public static partial class BillingParityEndpoints
         await db.WriteGlobalAsync(async (conn, tx, token) =>
         {
             var scope = await BillingTenantAsync(conn, tx, company, tenant, token);
-            await using var invoiceLock = new NpgsqlCommand("""
+            var invoiceLock = conn.Sql("""
                 select mp_payment_id from invoice where tenant_id = $1 and company_uuid = $2 and id = $3 for update
-                """, conn, tx);
-            invoiceLock.Parameters.AddWithValue(scope);
-            invoiceLock.Parameters.AddWithValue(company);
-            invoiceLock.Parameters.AddWithValue(invoice);
-            var approved = await invoiceLock.ExecuteScalarAsync(token) ?? throw ProblemException.NotFound();
+                """, tx);
+            var approved = await invoiceLock.ExecuteScalarAsync([scope, company, invoice], token) ?? throw ProblemException.NotFound();
 
-            await using var find = new NpgsqlCommand("""
+            var find = conn.Sql("""
                 select id, cumulative_amount, administrator_id, reason from refund_notice
                 where tenant_id = $1 and company_uuid = $2 and invoice_id = $3 and payment_id = $4 and deleted_at is null
                 order by (cumulative_amount = $5 and dismissed_at is not null) desc, cumulative_amount desc limit 1
-                """, conn, tx);
-            find.Parameters.AddWithValue(scope);
-            find.Parameters.AddWithValue(company);
-            find.Parameters.AddWithValue(invoice);
-            find.Parameters.AddWithValue(payment);
-            find.Parameters.AddWithValue(amount);
+                """, tx);
             Guid id;
-            await using (var reader = await find.ExecuteReaderAsync(token))
+            await using (var reader = await find.ExecuteReaderAsync([scope, company, invoice, payment, amount], cancellationToken: token))
             {
                 if (!await reader.ReadAsync(token)) throw ProblemException.NotFound();
                 if (reader.GetDecimal(1) != amount)
@@ -198,16 +179,11 @@ public static partial class BillingParityEndpoints
                 id = reader.GetGuid(0);
             }
 
-            await using var update = new NpgsqlCommand("""
+            var update = conn.Sql("""
                 update refund_notice set dismissed_at = now(), administrator_id = $4, reason = $5
                 where tenant_id = $1 and company_uuid = $2 and id = $3 and dismissed_at is null and deleted_at is null
-                """, conn, tx);
-            update.Parameters.AddWithValue(scope);
-            update.Parameters.AddWithValue(company);
-            update.Parameters.AddWithValue(id);
-            update.Parameters.AddWithValue(caller.AccountId);
-            update.Parameters.AddWithValue(reason);
-            if (await update.ExecuteNonQueryAsync(token) != 1)
+                """, tx);
+            if (await update.ExecuteAsync([scope, company, id, caller.AccountId, reason], token) != 1)
                 throw ProblemException.Conflict("notice_changed", "Atualize o aviso.");
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "refund.dismissed", "invoice", invoice.ToString(),
                 new JsonObject { ["noticeId"] = id.ToString(), ["reason"] = reason }, DateTimeOffset.UtcNow, token);

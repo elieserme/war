@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Text.Json;
@@ -115,22 +116,18 @@ public static class CashSessionsEndpoints
             if (caller.HasStoreRestriction) where.Push(" and store_id = any(").Bind(caller.Access.StoreIds).Push(")");
 
             var whereSql = where.Sql;
-            await using var batch = new NpgsqlBatch(conn);
+            var batch = new PgReadBatch(conn);
 
-            var countCmd = new NpgsqlBatchCommand($"select count(*) from cash_session {whereSql}");
-            for (var i = 0; i < where.Parameters.Count; i++) countCmd.Parameters.AddWithValue(where.Parameters[i] ?? DBNull.Value);
-            batch.BatchCommands.Add(countCmd);
+            batch.Add($"select count(*) from cash_session {whereSql}", where.Parameters);
 
-            var sel = new NpgsqlBatchCommand($"""
+            batch.Add($"""
                 select id, store_id, financial_account_id, operator_id, status, opened_at, opening_amount,
                        closed_at, closing_amount_declared, closing_amount_expected, difference, closing_summary::text, notes, late_cash
                 from cash_session
                 {whereSql}
                 order by opened_at desc, id desc
                 offset {paging.Offset} limit {paging.Size}
-                """);
-            for (var i = 0; i < where.Parameters.Count; i++) sel.Parameters.AddWithValue(where.Parameters[i] ?? DBNull.Value);
-            batch.BatchCommands.Add(sel);
+                """, where.Parameters);
 
             await using var r = await batch.ExecuteReaderAsync(token);
             var count = await r.ReadAsync(token) ? r.GetInt64(0) : 0L;
@@ -154,17 +151,16 @@ public static class CashSessionsEndpoints
 
         var session = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, store_id, financial_account_id, operator_id, status, opened_at, opening_amount,
                        closed_at, closing_amount_declared, closing_amount_expected, difference, closing_summary::text, notes, late_cash
                 from cash_session
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and store_id = $2 and operator_id = $3 and status = 'open'
+                where tenant_id = $1 and company_uuid = $2
+                  and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                  and store_id = $3 and operator_id = $4 and status = 'open'
                 order by opened_at desc limit 1
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(storeId);
-            cmd.Parameters.AddWithValue(caller.UserId);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId, caller.UserId], cancellationToken: token);
             return await r.ReadAsync(token) ? ReadSession(r) : null;
         }, ct);
 
@@ -190,40 +186,33 @@ public static class CashSessionsEndpoints
         var id = Guid.CreateVersion7();
         await using (var tx = await db.BeginWriteAsync(caller, ct))
         {
-            await using (var dup = tx.CreateCommand("select exists (select 1 from cash_session where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and store_id = $2 and operator_id = $3 and status = 'open')"))
             {
-                dup.Parameters.AddWithValue(caller.CompanyId);
-                dup.Parameters.AddWithValue(req.StoreId.Value);
-                dup.Parameters.AddWithValue(caller.UserId);
-                if ((bool)(await dup.ExecuteScalarAsync(ct))!)
+                var dup = tx.Sql("select exists (select 1 from cash_session where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and store_id = $3 and operator_id = $4 and status = 'open')");
+                if ((bool)(await dup.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, req.StoreId.Value, caller.UserId], ct))!)
                     throw ProblemException.Conflict("cash_session_open", "Já existe um caixa aberto para este operador nesta loja.");
             }
 
-            await using (var acc = tx.CreateCommand("select kind from active_financial_account where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 and active"))
             {
-                acc.Parameters.AddWithValue(caller.CompanyId);
-                acc.Parameters.AddWithValue(req.FinancialAccountId.Value);
-                if (await acc.ExecuteScalarAsync(ct) is null)
+                var acc = tx.Sql("select kind from active_financial_account where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and id = $3 and active");
+                if (await acc.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, req.FinancialAccountId.Value], ct) is null)
                     throw ProblemException.Invalid("financialAccountId", "Conta financeira não encontrada ou inativa.");
             }
 
-            await using (var ins = tx.CreateCommand("""
+            await tx.Sql("""
                 insert into cash_session (
                     company_uuid, id, store_id, financial_account_id, operator_id, status, opened_at,
                     opening_amount, notes, late_cash, created_at, created_by, updated_at, updated_by)
                 values (public.core_company($1), $2, $3, $4, $5, 'open', $6, $7, $8, 0.00, $6, $5, $6, $5)
-                """))
-            {
-                ins.Parameters.AddWithValue(caller.CompanyId);
-                ins.Parameters.AddWithValue(id);
-                ins.Parameters.AddWithValue(req.StoreId.Value);
-                ins.Parameters.AddWithValue(req.FinancialAccountId.Value);
-                ins.Parameters.AddWithValue(caller.UserId);
-                ins.Parameters.AddWithValue(tx.Now);
-                ins.Parameters.AddWithValue(FinanceLedgerService.Scale2(req.OpeningAmount));
-                ins.Parameters.AddWithValue((object?)req.Notes ?? DBNull.Value);
-                await ins.ExecuteNonQueryAsync(ct);
-            }
+                """).ExecuteAsync([
+                caller.CompanyId,
+                id,
+                req.StoreId.Value,
+                req.FinancialAccountId.Value,
+                caller.UserId,
+                tx.Now,
+                FinanceLedgerService.Scale2(req.OpeningAmount),
+                req.Notes
+            ], ct);
 
             await tx.CommitAsync(ct);
         }
@@ -252,11 +241,9 @@ public static class CashSessionsEndpoints
         {
             Guid accountId, storeId, operatorId;
             string status;
-            await using (var sel = tx.CreateCommand("select financial_account_id, store_id, operator_id, status from cash_session where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 for update"))
             {
-                sel.Parameters.AddWithValue(caller.CompanyId);
-                sel.Parameters.AddWithValue(id);
-                await using var r = await sel.ExecuteReaderAsync(ct);
+                var sel = tx.Sql("select financial_account_id, store_id, operator_id, status from cash_session where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and id = $3 for update");
+                await using var r = await sel.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: ct);
                 if (!await r.ReadAsync(ct)) throw ProblemException.NotFound();
                 accountId = r.GetGuid(0);
                 storeId = r.GetGuid(1);
@@ -284,10 +271,8 @@ public static class CashSessionsEndpoints
 
         var createdTx = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand($"select {FinanceEndpoints.TransactionSelectCols} from financial_transaction where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(txId);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            var cmd = conn.Sql($"select {FinanceEndpoints.TransactionSelectCols} from financial_transaction where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and id = $3");
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, txId], cancellationToken: token);
             return await r.ReadAsync(token) ? FinanceEndpoints.ReadTransaction(r) : null;
         }, ct);
 
@@ -329,11 +314,9 @@ public static class CashSessionsEndpoints
             Guid accountId, storeId, operatorId;
             string status;
             decimal openingAmount;
-            await using (var sel = tx.CreateCommand("select financial_account_id, store_id, operator_id, status, opening_amount from cash_session where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 for update"))
             {
-                sel.Parameters.AddWithValue(caller.CompanyId);
-                sel.Parameters.AddWithValue(id);
-                await using var r = await sel.ExecuteReaderAsync(ct);
+                var sel = tx.Sql("select financial_account_id, store_id, operator_id, status, opening_amount from cash_session where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and id = $3 for update");
+                await using var r = await sel.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: ct);
                 if (!await r.ReadAsync(ct)) throw ProblemException.NotFound();
                 accountId = r.GetGuid(0);
                 storeId = r.GetGuid(1);
@@ -367,25 +350,24 @@ public static class CashSessionsEndpoints
             }
 
             var summaryJson = JsonSerializer.Serialize(summary.Methods, AppJsonContext.Default.CashMethodTotalArray);
-            await using (var upd = tx.CreateCommand("""
+            await tx.Sql("""
                 update cash_session
                 set status = 'closed', closed_at = $1, closing_amount_declared = $2,
                     closing_amount_expected = $3, difference = $4, closing_summary = $5,
                     notes = coalesce($6, notes), updated_at = $1, updated_by = $7
-                where tenant_id = public.core_tenant($8) and company_uuid = public.core_company($8) and id = $9
-                """))
-            {
-                upd.Parameters.AddWithValue(tx.Now);
-                upd.Parameters.AddWithValue(declared);
-                upd.Parameters.AddWithValue(expected);
-                upd.Parameters.AddWithValue(diff);
-                upd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = summaryJson });
-                upd.Parameters.AddWithValue((object?)notes ?? DBNull.Value);
-                upd.Parameters.AddWithValue(caller.UserId);
-                upd.Parameters.AddWithValue(caller.CompanyId);
-                upd.Parameters.AddWithValue(id);
-                await upd.ExecuteNonQueryAsync(ct);
-            }
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $8 and deleted_at is null)
+                  and id = $9
+                """).ExecuteAsync([
+                tx.Now,
+                declared,
+                expected,
+                diff,
+                PgSql.Typed(NpgsqlDbType.Jsonb, summaryJson),
+                notes,
+                caller.UserId,
+                caller.CompanyId,
+                id
+            ], ct);
 
             await tx.CommitAsync(ct);
         }
@@ -407,16 +389,15 @@ public static class CashSessionsEndpoints
         decimal supplies = 0m, withdrawals = 0m, cashSales = 0m;
         var methods = new List<CashMethodTotal>();
 
-        await using (var txCmd = new NpgsqlCommand("""
-            select coalesce(sum(amount) filter (where kind = 'cash_supply'), 0),
-                   coalesce(sum(amount) filter (where kind = 'cash_withdrawal'), 0)
-            from financial_transaction
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and cash_session_id = $2 and reversed_at is null
-            """, conn, tx))
         {
-            txCmd.Parameters.AddWithValue(tenantId);
-            txCmd.Parameters.AddWithValue(sessionId);
-            await using var r = await txCmd.ExecuteReaderAsync(ct);
+            var txCmd = conn.Sql("""
+                select coalesce(sum(amount) filter (where kind = 'cash_supply'), 0),
+                       coalesce(sum(amount) filter (where kind = 'cash_withdrawal'), 0)
+                from financial_transaction
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and cash_session_id = $2 and reversed_at is null
+                """, tx);
+            await using var r = await txCmd.ExecuteReaderAsync([tenantId, sessionId], cancellationToken: ct);
             if (await r.ReadAsync(ct))
             {
                 supplies = r.GetDecimal(0);
@@ -424,19 +405,18 @@ public static class CashSessionsEndpoints
             }
         }
 
-        await using (var salesCmd = new NpgsqlCommand("""
-            select pm.id, pm.name, pm.kind, coalesce(sum(p.amount), 0)
-            from active_sales_order_payment p
-            join active_sales_order o on o.company_uuid = p.company_uuid and o.id = p.sales_order_id
-            join active_payment_method pm on pm.company_uuid = p.company_uuid and pm.id = p.payment_method_id
-            where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and o.cash_session_id = $2 and o.status = 'completed'
-            group by pm.id, pm.name, pm.kind
-            order by pm.kind, pm.name
-            """, conn, tx))
         {
-            salesCmd.Parameters.AddWithValue(tenantId);
-            salesCmd.Parameters.AddWithValue(sessionId);
-            await using var r = await salesCmd.ExecuteReaderAsync(ct);
+            var salesCmd = conn.Sql("""
+                select pm.id, pm.name, pm.kind, coalesce(sum(p.amount), 0)
+                from active_sales_order_payment p
+                join active_sales_order o on o.company_uuid = p.company_uuid and o.id = p.sales_order_id
+                join active_payment_method pm on pm.company_uuid = p.company_uuid and pm.id = p.payment_method_id
+                where (p.tenant_id, p.company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and o.cash_session_id = $2 and o.status = 'completed'
+                group by pm.id, pm.name, pm.kind
+                order by pm.kind, pm.name
+                """, tx);
+            await using var r = await salesCmd.ExecuteReaderAsync([tenantId, sessionId], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 var kind = r.GetString(2);
@@ -447,16 +427,15 @@ public static class CashSessionsEndpoints
         }
 
         var pendingDevices = new List<PendingDeviceItem>();
-        await using (var devCmd = new NpgsqlCommand("""
-            select id, coalesce(name, ''), platform, pending, number, last_seen_at
-            from sync_device
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and user_id = $2 and revoked_at is null and pending > 0
-            order by number, id
-            """, conn, tx))
         {
-            devCmd.Parameters.AddWithValue(tenantId);
-            devCmd.Parameters.AddWithValue(operatorId);
-            await using var r = await devCmd.ExecuteReaderAsync(ct);
+            var devCmd = conn.Sql("""
+                select id, coalesce(name, ''), platform, pending, number, last_seen_at
+                from sync_device
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and user_id = $2 and revoked_at is null and pending > 0
+                order by number, id
+                """, tx);
+            await using var r = await devCmd.ExecuteReaderAsync([tenantId, operatorId], cancellationToken: ct);
             while (await r.ReadAsync(ct))
                 pendingDevices.Add(new PendingDeviceItem(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4), r.GetFieldValue<DateTimeOffset>(5)));
         }
@@ -478,14 +457,14 @@ public static class CashSessionsEndpoints
     {
         var session = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, store_id, financial_account_id, operator_id, status, opened_at, opening_amount,
                        closed_at, closing_amount_declared, closing_amount_expected, difference, closing_summary::text, notes, late_cash
-                from cash_session where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                from cash_session where tenant_id = $1 and company_uuid = $2
+                  and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                  and id = $3
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: token);
             return await r.ReadAsync(token) ? ReadSession(r) : null;
         }, ct) ?? throw ProblemException.NotFound();
 
@@ -496,7 +475,7 @@ public static class CashSessionsEndpoints
         return session;
     }
 
-    internal static CashSessionResponse ReadSession(NpgsqlDataReader r) => new(
+    internal static CashSessionResponse ReadSession(DbDataReader r) => new(
         r.GetGuid(0),
         r.GetGuid(1),
         r.GetGuid(2),

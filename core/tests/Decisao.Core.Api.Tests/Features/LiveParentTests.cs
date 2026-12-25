@@ -14,19 +14,19 @@ public sealed partial class SalesTests
         var product = await Stocked(owner, "A", "10");
         await Api.Create(owner, "/v1/sales-orders", await Sale(owner, new { productId = product, quantity = "1" }));
         var db = Api.Services.GetRequiredService<DbSession>();
-        await using var tx = await db.BeginWriteAsync(owner.CompanyId, Guid.Parse(owner.UserId()));
+        var tenant = await Api.Scalar<Guid>("select public.core_tenant($1)", owner.CompanyId);
+        var company = await Api.Scalar<Guid>("select public.core_company($1)", owner.CompanyId);
+        await using var tx = await db.BeginWriteAsync(owner.CompanyId, Guid.Parse(owner.UserId()), scope: company, tenant: tenant);
 
         // This company has one row in each table. Roll the entire fixture back after the checks.
         async Task SetDeleted(string table, bool deleted)
         {
-            await using var cmd = tx.CreateCommand($"""
+            var cmd = tx.Sql($"""
                 update {table} set deleted_at = case when $2 then now() else null end
                 where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)
                   and (deleted_at is null) = $2
                 """);
-            cmd.Parameters.AddWithValue(owner.CompanyId);
-            cmd.Parameters.AddWithValue(deleted);
-            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+            Assert.Equal(1, await cmd.ExecuteAsync([owner.CompanyId, deleted], CancellationToken.None));
         }
 
         async Task RejectRestore(string table, string reference)
@@ -52,12 +52,11 @@ public sealed partial class SalesTests
         await SetDeleted("stock_movement", false);
         await SetDeleted("stock_balance", false);
         await SetDeleted("sales_order", false);
-        await using var active = tx.CreateCommand("""
+        var active = tx.Sql("""
             select count(*) from sales_order_item
             where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and deleted_at is null
             """);
-        active.Parameters.AddWithValue(owner.CompanyId);
-        Assert.Equal(1L, await active.ExecuteScalarAsync());
+        Assert.Equal(1L, await active.ExecuteScalarAsync([owner.CompanyId], CancellationToken.None));
     }
 
     [Fact]
@@ -93,27 +92,24 @@ public sealed partial class SalesTests
         }));
         var db = Api.Services.GetRequiredService<DbSession>();
         var actor = Guid.Parse(owner.UserId());
-        await using var deleting = await db.BeginWriteAsync(owner.CompanyId, actor);
-        await using var writing = await db.BeginWriteAsync(owner.CompanyId, actor);
-        await using var delete = deleting.CreateCommand("""
+        var tenant = await Api.Scalar<Guid>("select public.core_tenant($1)", owner.CompanyId);
+        var company = await Api.Scalar<Guid>("select public.core_company($1)", owner.CompanyId);
+        await using var deleting = await db.BeginWriteAsync(owner.CompanyId, actor, scope: company, tenant: tenant);
+        await using var writing = await db.BeginWriteAsync(owner.CompanyId, actor, scope: company, tenant: tenant);
+        var delete = deleting.Sql("""
             update product set deleted_at = now()
             where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)
               and id = $2 and deleted_at is null
             """);
-        delete.Parameters.AddWithValue(owner.CompanyId);
-        delete.Parameters.AddWithValue(target);
-        Assert.Equal(1, await delete.ExecuteNonQueryAsync());
-        await using var change = writing.CreateCommand("""
+        Assert.Equal(1, await delete.ExecuteAsync([owner.CompanyId, target], CancellationToken.None));
+        var change = writing.Sql("""
             update stock_movement set product_id = $2
             where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and deleted_at is null
             """);
-        change.Parameters.AddWithValue(owner.CompanyId);
-        change.Parameters.AddWithValue(target);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var pending = change.ExecuteNonQueryAsync(timeout.Token);
-        await using var blocked = deleting.CreateCommand("select pg_backend_pid() = any(pg_blocking_pids($1))");
-        blocked.Parameters.AddWithValue(writing.Connection.ProcessID);
-        while (await blocked.ExecuteScalarAsync(timeout.Token) is not true)
+        var pending = change.ExecuteAsync([owner.CompanyId, target], timeout.Token);
+        var blocked = deleting.Sql("select pg_backend_pid() = any(pg_blocking_pids($1))");
+        while (await blocked.ExecuteScalarAsync([writing.Connection.ProcessID], timeout.Token) is not true)
         {
             Assert.False(pending.IsCompleted);
             await Task.Delay(10, timeout.Token);

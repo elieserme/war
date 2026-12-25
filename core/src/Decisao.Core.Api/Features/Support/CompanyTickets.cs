@@ -3,7 +3,6 @@ using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
 using Decisao.Core.Api.Infrastructure.Storage;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Platform;
 
@@ -50,14 +49,12 @@ public static partial class PlatformSupportFiscalEndpoints
             await db.WriteGlobalAsync(async (conn, tx, token) =>
             {
                 var now = DateTimeOffset.UtcNow;
-                await using var names = new NpgsqlCommand("""
+                var names = conn.Sql("""
                     select c.trade_name, u.name from company c join custom_user u on u.id = $2
                     where c.id = $1
-                    """, conn, tx);
-                names.Parameters.AddWithValue(caller.CompanyId);
-                names.Parameters.AddWithValue(caller.UserId);
+                    """, tx);
                 string company, author;
-                await using (var r = await names.ExecuteReaderAsync(token))
+                await using (var r = await names.ExecuteReaderAsync([caller.CompanyId, caller.UserId], cancellationToken: token))
                 {
                     if (!await r.ReadAsync(token)) throw ProblemException.NotFound("Empresa");
                     company = r.GetString(0);
@@ -69,31 +66,22 @@ public static partial class PlatformSupportFiscalEndpoints
                 long number;
                 if (opening)
                 {
-                    await using var create = new NpgsqlCommand("""
+                    var create = conn.Sql("""
                         insert into support_ticket (id, company_id, user_id, subject, category, status,
                             opened_by, last_message_at, created_at, updated_at)
                         values ($1, $2, $3, $4, $5, 'waiting_support', 'user', $6, $6, $6)
                         returning number
-                        """, conn, tx);
-                    create.Parameters.AddWithValue(id);
-                    create.Parameters.AddWithValue(caller.CompanyId);
-                    create.Parameters.AddWithValue(caller.UserId);
-                    create.Parameters.AddWithValue(subject);
-                    create.Parameters.AddWithValue(category);
-                    create.Parameters.AddWithValue(now);
-                    number = (long)(await create.ExecuteScalarAsync(token))!;
+                        """, tx);
+                    number = (long)(await create.ExecuteScalarAsync([id, caller.CompanyId, caller.UserId, subject, category, now], token))!;
                 }
                 else
                 {
-                    await using var ticket = new NpgsqlCommand("""
+                    var ticket = conn.Sql("""
                         select number, subject, category, closed_at from support_ticket
-                        where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and id = $2 and (user_id = $3 or $4) for update
-                        """, conn, tx);
-                    ticket.Parameters.AddWithValue(caller.CompanyId);
-                    ticket.Parameters.AddWithValue(id);
-                    ticket.Parameters.AddWithValue(caller.UserId);
-                    ticket.Parameters.AddWithValue(caller.Can("support.manage"));
-                    await using (var r = await ticket.ExecuteReaderAsync(token))
+                        where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                          and company_id = $1 and id = $2 and (user_id = $3 or $4) for update
+                        """, tx);
+                    await using (var r = await ticket.ExecuteReaderAsync([caller.CompanyId, id, caller.UserId, caller.Can("support.manage")], cancellationToken: token))
                     {
                         if (!await r.ReadAsync(token)) throw ProblemException.NotFound("Chamado");
                         number = r.GetInt64(0);
@@ -102,14 +90,12 @@ public static partial class PlatformSupportFiscalEndpoints
                         if (!r.IsDBNull(3) && r.GetFieldValue<DateTimeOffset>(3).AddDays(ReopenDays) <= now)
                             throw ProblemException.Conflict("ticket_closed", "O prazo para reabertura terminou.");
                     }
-                    await using var update = new NpgsqlCommand("""
+                    var update = conn.Sql("""
                         update support_ticket set status = 'waiting_support', closed_at = null, closed_by = null,
-                            last_message_at = $3, updated_at = $3 where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and company_id = $1 and id = $2
-                        """, conn, tx);
-                    update.Parameters.AddWithValue(caller.CompanyId);
-                    update.Parameters.AddWithValue(id);
-                    update.Parameters.AddWithValue(now);
-                    await update.ExecuteNonQueryAsync(token);
+                            last_message_at = $3, updated_at = $3 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                              and company_id = $1 and id = $2
+                        """, tx);
+                    await update.ExecuteAsync([caller.CompanyId, id, now], token);
                 }
                 await InsertTicketMessageAsync(conn, tx, id, "user", caller.UserId, null, author,
                     msg.Body.Trim(), files, now, token);

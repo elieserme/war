@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -61,19 +62,23 @@ public sealed record ChildSpec(
     private JsonEncodedText? _encodedJsonName;
     private string? _selectManySql;
     private string? _selectSingleSql;
+    private string? _scopedSingleSql;
 
     public JsonEncodedText EncodedJsonName => _encodedJsonName ??= JsonEncodedText.Encode(JsonName);
 
     public string SelectManySql => _selectManySql ??= BuildSelectSql($"and {ParentColumn} = any($2)");
     public string SelectSingleSql => _selectSingleSql ??= BuildSelectSql($"and {ParentColumn} = $2");
 
-    private string BuildSelectSql(string parentPredicate)
+    internal string ScopedSingleSql => _scopedSingleSql ??= BuildSelectSql($"and {ParentColumn} = $3", scoped: true);
+
+    private string BuildSelectSql(string parentPredicate, bool scoped = false)
     {
         var sb = new StringBuilder("select id, ").Append(ParentColumn);
         for (var i = 0; i < Fields.Count; i++)
             sb.Append(", ").Append(Fields[i].SqlColumn);
         sb.Append(" from ").Append(Table)
-          .Append(" where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) ")
+          .Append(scoped ? " where tenant_id = $1 and company_uuid = $2 "
+              : " where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) ")
           .Append("and deleted_at is null ").Append(parentPredicate)
           .Append(" order by ").Append(OrderBySql);
         return sb.ToString();
@@ -175,7 +180,7 @@ public interface IResourceHooks
     Task AfterCreateAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct) => Task.CompletedTask;
     Task BeforeDeleteAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct) => Task.CompletedTask;
     void AfterCommit(CallerContext caller, CrudRecord record, IServiceProvider services) { }
-    void Filter(IQueryCollection query, SqlQueryBuilder where, string tenantId) { }
+    void Filter(IQueryCollection query, SqlQueryBuilder where, ITenantContext caller) { }
     void Scope(CallerContext caller, SqlQueryBuilder where) { }
     bool CanSee(CallerContext caller, CrudRecord record) => true;
     Task PreloadAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, CallerContext caller, List<CrudRecord> records, CancellationToken ct) => Task.CompletedTask;
@@ -197,6 +202,7 @@ public sealed class ResourceSpec
     public required string Entity { get; init; }
     public required string Table { get; init; }
     public required string Permission { get; init; }
+    public bool RowSecurity { get; init; }
     public string? Guard { get; init; }
     public string? TrashPermission { get; init; }
     public required IReadOnlyList<FieldSpec> Fields { get; init; }
@@ -306,6 +312,8 @@ public static partial class GenericCrudEngine
         bool joinDetailAccess = false)
     {
         var group = routes.MapGroup(prefix).WithTags(tag);
+        if (spec.RowSecurity && joinDetailAccess)
+            throw new InvalidOperationException("Scoped reads require an authenticated caller before loading the detail.");
         var detailSql = joinDetailAccess ? BuildAuthorizedDetailSql(spec) : null;
 
         group.MapGet("", async (HttpContext ctx, DbSession db, CancellationToken ct) =>
@@ -319,8 +327,9 @@ public static partial class GenericCrudEngine
             where.Push(" and deleted_at is null");
             ApplyStoreScope(caller, spec, where);
             spec.Hooks.Scope(caller, where);
-            where.ApplyFilters(filterCols, queryParams, spec.SearchSqlColumns(), spec.ExtraFilterParams);
-            spec.Hooks.Filter(ctx.Request.Query, where, caller.CompanyId);
+            where.ApplyFilters(filterCols, queryParams, spec.SearchSqlColumns(), spec.ExtraFilterParams,
+                inlineShortSearch: spec.Table == "product");
+            spec.Hooks.Filter(ctx.Request.Query, where, caller);
             var orderBy = SqlQueryBuilder.BuildOrderBy(filterCols, queryParams, "id");
 
             var whereSql = where.Sql;
@@ -328,73 +337,8 @@ public static partial class GenericCrudEngine
             if (spec.Children.Count == 0)
                 return new FlatPageResult(ctx, db, caller, spec, paging, where, pageSql);
 
-            var (records, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
-            {
-                await using var pageCmd = new NpgsqlCommand(pageSql, conn);
-                for (var i = 0; i < where.Parameters.Count; i++)
-                    pageCmd.Parameters.AddWithValue(where.Parameters[i] ?? DBNull.Value);
-
-                var rows = await ReadRecordsAsync(pageCmd, spec, token);
-
-                var needCount = rows.Count == paging.Size || (rows.Count == 0 && paging.Offset > 0);
-                var needChildren = rows.Count > 0;
-
-                if (!needCount && !needChildren)
-                    return (rows, (long)paging.Offset + rows.Count);
-
-                if (needCount && needChildren)
-                {
-                    await using var batch = new NpgsqlBatch(conn);
-                    var countCmd = new NpgsqlBatchCommand($"select count(*) from {spec.Table}{whereSql}");
-                    for (var i = 0; i < where.Parameters.Count; i++)
-                        countCmd.Parameters.AddWithValue(where.Parameters[i] ?? DBNull.Value);
-                    batch.BatchCommands.Add(countCmd);
-
-                    var ids = new Guid[rows.Count];
-                    var byId = new Dictionary<Guid, CrudRecord>(rows.Count);
-                    for (var i = 0; i < rows.Count; i++)
-                    {
-                        var id = rows[i].Id!.Value;
-                        ids[i] = id;
-                        byId[id] = rows[i];
-                    }
-
-                    for (var c = 0; c < spec.Children.Count; c++)
-                    {
-                        var childCmd = new NpgsqlBatchCommand(spec.Children[c].SelectManySql);
-                        childCmd.Parameters.AddWithValue(caller.CompanyId);
-                        childCmd.Parameters.AddWithValue(ids);
-                        batch.BatchCommands.Add(childCmd);
-                    }
-
-                    long count;
-                    await using (var reader = await batch.ExecuteReaderAsync(token))
-                    {
-                        count = await reader.ReadAsync(token) ? reader.GetInt64(0) : 0L;
-
-                        for (var c = 0; c < spec.Children.Count; c++)
-                        {
-                            await reader.NextResultAsync(token);
-                            await ReadChildrenFromReaderAsync(reader, spec.Children[c], c, byId, token);
-                        }
-                    }
-                    await spec.Hooks.PreloadAsync(conn, null, caller, rows, token);
-                    return (rows, count);
-                }
-
-                if (needCount)
-                {
-                    await using var countCmd = new NpgsqlCommand($"select count(*) from {spec.Table}{whereSql}", conn);
-                    for (var i = 0; i < where.Parameters.Count; i++)
-                        countCmd.Parameters.AddWithValue(where.Parameters[i] ?? DBNull.Value);
-                    var count = (long)(await countCmd.ExecuteScalarAsync(token))!;
-                    return (rows, count);
-                }
-
-                await LoadChildrenAsync(conn, caller.CompanyId, rows, token);
-                await spec.Hooks.PreloadAsync(conn, null, caller, rows, token);
-                return (rows, (long)paging.Offset + rows.Count);
-            }, ct);
+            var (records, total) = await db.ReadAsync(caller.CompanyId, (conn, token) =>
+                ReadChildPageAsync(conn, caller, spec, paging, where, pageSql, token), ct);
 
             PaginationHeaders.Apply(ctx, paging, total);
             return WriteRecordsResult(caller, records, ctx.RequestServices);
@@ -410,8 +354,11 @@ public static partial class GenericCrudEngine
 
             var total = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
             {
-                await using var cmd = where.BuildCommand(conn);
-                return (long)(await cmd.ExecuteScalarAsync(token))!;
+                if (spec.RowSecurity)
+                    return await DbSession.ReadScopedAsync(conn, caller, where.Sql, where.Parameters,
+                        static async (reader, ct) => await reader.ReadAsync(ct) ? reader.GetInt64(0) : 0L, token);
+                var cmd = conn.Sql(where.Sql);
+                return (long)(await cmd.ExecuteScalarAsync([.. where.Parameters], token))!;
             }, ct);
 
             return Results.Text(total.ToString(CultureInfo.InvariantCulture), "application/json");
@@ -427,17 +374,19 @@ public static partial class GenericCrudEngine
             where.Push(" and deleted_at is null");
             ApplyStoreScope(caller, spec, where);
             spec.Hooks.Scope(caller, where);
-            where.ApplyFilters(filterCols, queryParams, spec.SearchSqlColumns(), spec.ExtraFilterParams);
-            spec.Hooks.Filter(ctx.Request.Query, where, caller.CompanyId);
+            where.ApplyFilters(filterCols, queryParams, spec.SearchSqlColumns(), spec.ExtraFilterParams,
+                inlineShortSearch: spec.Table == "product");
+            spec.Hooks.Filter(ctx.Request.Query, where, caller);
             var orderBy = SqlQueryBuilder.BuildOrderBy(filterCols, queryParams, "id");
 
             var records = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
             {
                 var sql = $"select {spec.SelectColumnList} from {spec.Table}{where.Sql}{orderBy} limit 10000";
-                await using var cmd = new NpgsqlCommand(sql, conn);
-                for (var i = 0; i < where.Parameters.Count; i++)
-                    cmd.Parameters.AddWithValue(where.Parameters[i] ?? DBNull.Value);
-                return await ReadRecordsAsync(cmd, spec, token);
+                if (spec.RowSecurity)
+                    return await DbSession.ReadScopedAsync(conn, caller, sql, where.Parameters,
+                        (reader, ct) => ReadRecordsAsync(reader, spec, ct), token);
+                var cmd = conn.Sql(sql);
+                return await ReadRecordsAsync(cmd, [.. where.Parameters], spec, token);
             }, ct);
 
             var format = (ctx.Request.Query["format"].FirstOrDefault() ?? "csv").Trim().ToLowerInvariant();
@@ -506,11 +455,11 @@ public static partial class GenericCrudEngine
             var (items, total) = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
             {
                 // A deletion belongs in the trash only until the next revision of that entity.
-                await using var listCmd = new NpgsqlCommand("""
+                var listCmd = conn.Sql("""
                     select ar.revision_id, rev."timestamp", rev.user_id, ar.data
                     from public.audit_record ar
                     join public.audit_revision rev on rev.company_uuid = ar.company_uuid and rev.id = ar.revision_id
-                    where ar.tenant_id = public.core_tenant($1) and ar.company_uuid = public.core_company($1)
+                    where (ar.tenant_id, ar.company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
                       and ar.entity_type = $2 and ar.rev_type = 2
                       and not exists (
                           select 1 from public.audit_record newer
@@ -519,13 +468,11 @@ public static partial class GenericCrudEngine
                             and newer.revision_id > ar.revision_id
                       )
                     order by ar.revision_id desc, ar.entity_id desc
-                    """, conn);
-                listCmd.Parameters.AddWithValue(caller.CompanyId);
-                listCmd.Parameters.AddWithValue(spec.Entity);
+                    """);
 
                 var page = new JsonArray();
                 long visible = 0;
-                await using var reader = await listCmd.ExecuteReaderAsync(token);
+                await using var reader = await listCmd.ExecuteReaderAsync([caller.CompanyId, spec.Entity], cancellationToken: token);
                 while (await reader.ReadAsync(token))
                 {
                     if (JsonNode.Parse(reader.GetString(3)) is not JsonObject snapshot) continue;
@@ -580,20 +527,18 @@ public static partial class GenericCrudEngine
 
             var arr = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
             {
-                await using var cmd = new NpgsqlCommand("""
+                var cmd = conn.Sql("""
                     select ar.revision_id, ar.rev_type, rev."timestamp", rev.user_id, ar.data
                     from public.audit_record ar
                     join public.audit_revision rev on rev.company_uuid = ar.company_uuid and rev.id = ar.revision_id
-                    where ar.tenant_id = public.core_tenant($1) and ar.company_uuid = public.core_company($1) and ar.entity_type = $2 and ar.entity_id = $3
+                    where (ar.tenant_id, ar.company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                      and ar.entity_type = $2 and ar.entity_id = $3
                     order by ar.revision_id asc
-                    """, conn);
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                cmd.Parameters.AddWithValue(spec.Entity);
-                cmd.Parameters.AddWithValue(uuid);
+                    """);
 
                 var list = new JsonArray();
                 CrudRecord? latestRec = null;
-                await using (var reader = await cmd.ExecuteReaderAsync(token))
+                await using (var reader = await cmd.ExecuteReaderAsync([caller.CompanyId, spec.Entity, uuid], cancellationToken: token))
                 {
                     while (await reader.ReadAsync(token))
                     {
@@ -772,20 +717,18 @@ public static partial class GenericCrudEngine
             if (existing is not null)
                 throw new DbConflictException();
 
-            await using var cmd = tx.CreateCommand("""
+            var cmd = tx.Sql("""
                 select rev_type, data
                 from public.audit_record
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and entity_type = $2 and entity_id = $3
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and entity_type = $2 and entity_id = $3
                 order by revision_id desc
                 limit 1
                 """);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(spec.Entity);
-            cmd.Parameters.AddWithValue(uuid);
 
             string? snapshotJson = null;
             short revType = -1;
-            await using (var reader = await cmd.ExecuteReaderAsync(ct))
+            await using (var reader = await cmd.ExecuteReaderAsync([caller.CompanyId, spec.Entity, uuid], cancellationToken: ct))
             {
                 if (await reader.ReadAsync(ct))
                 {
@@ -836,28 +779,30 @@ public static partial class GenericCrudEngine
 
     public static async Task<bool> ExistsAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, string tenantId, ResourceSpec spec, Guid id, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand($"select exists (select 1 from {spec.Table} where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 and deleted_at is null for share)", conn, tx);
-        cmd.Parameters.AddWithValue(tenantId);
-        cmd.Parameters.AddWithValue(id);
-        return (bool)(await cmd.ExecuteScalarAsync(ct))!;
+        var cmd = conn.Sql($"select exists (select 1 from {spec.Table} where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2 and deleted_at is null for share)", tx);
+        return (bool)(await cmd.ExecuteScalarAsync([tenantId, id], ct))!;
     }
 
     private static async Task<CrudRecord?> ReadByIdAsync(
         NpgsqlConnection conn, CallerContext caller, ResourceSpec spec, Guid id, CancellationToken ct)
     {
         if (spec.Children.Count != 0)
-            return await FindRecordAsync(conn, null, caller.CompanyId, spec, id, false, ct);
+        {
+            var batch = spec.RowSecurity ? DbSession.CreateScopedRead(conn, caller) : new PgReadBatch(conn);
+            return await ReadChildDetailAsync(batch, caller.CompanyId, spec, id, spec.RowSecurity ? caller : null, ct);
+        }
 
-        await using var cmd = new NpgsqlCommand(spec.SelectById, conn);
-        cmd.Parameters.AddWithValue(caller.TenantId);
-        cmd.Parameters.AddWithValue(caller.CompanyUuid);
-        cmd.Parameters.AddWithValue(id);
-        return await ReadSingleAsync(cmd, spec, ct);
+        if (spec.RowSecurity)
+            return await DbSession.ReadScopedAsync(conn, caller, spec.SelectById, [caller.TenantId, caller.CompanyUuid, id],
+                async (reader, token) => await reader.ReadAsync(token) ? ReadRecordRow(reader, spec) : null, ct);
+
+        var cmd = conn.Sql(spec.SelectById);
+        return await ReadSingleAsync(cmd, [caller.TenantId, caller.CompanyUuid, id], spec, ct);
     }
 
-    internal static async Task<CrudRecord?> ReadSingleAsync(NpgsqlCommand cmd, ResourceSpec spec, CancellationToken ct)
+    internal static async Task<CrudRecord?> ReadSingleAsync(Dapper.Command<object?[]> cmd, object?[] args, ResourceSpec spec, CancellationToken ct)
     {
-        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        await using var reader = await cmd.ExecuteReaderAsync(args, cancellationToken: ct);
         return await reader.ReadAsync(ct) ? ReadRecordRow(reader, spec) : null;
     }
 
@@ -870,50 +815,13 @@ public static partial class GenericCrudEngine
         bool forUpdate,
         CancellationToken ct)
     {
-        var cols = spec.SelectColumnList;
-        var sql = $"select {cols} from {spec.Table} where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 and deleted_at is null" + (forUpdate ? " for update" : string.Empty);
-
         if (!forUpdate && spec.Children.Count > 0)
-        {
-            await using var batch = new NpgsqlBatch(conn, tx);
-            var parentCmd = new NpgsqlBatchCommand(sql);
-            parentCmd.Parameters.AddWithValue(tenantId);
-            parentCmd.Parameters.AddWithValue(id);
-            batch.BatchCommands.Add(parentCmd);
+            return await ReadChildDetailAsync(new PgReadBatch(conn, tx), tenantId, spec, id, null, ct);
 
-            for (var c = 0; c < spec.Children.Count; c++)
-            {
-                var childCmd = new NpgsqlBatchCommand(spec.Children[c].SelectSingleSql);
-                childCmd.Parameters.AddWithValue(tenantId);
-                childCmd.Parameters.AddWithValue(id);
-                batch.BatchCommands.Add(childCmd);
-            }
+        var sql = RecordLookupSql(spec) + (forUpdate ? " for update" : string.Empty);
+        var cmd = conn.Sql(sql, tx);
 
-            await using var reader = await batch.ExecuteReaderAsync(ct);
-            if (!await reader.ReadAsync(ct))
-                return null;
-
-            var rec = ReadRecordRow(reader, spec);
-            for (var c = 0; c < spec.Children.Count; c++)
-            {
-                await reader.NextResultAsync(ct);
-                var child = spec.Children[c];
-                while (await reader.ReadAsync(ct))
-                {
-                    var row = new ChildRow(child.Fields.Count) { Id = reader.GetGuid(0) };
-                    for (var i = 0; i < child.Fields.Count; i++)
-                        row.Values[i] = ReadTypedValue(reader, i + 2, child.Fields[i]);
-                    rec.Children[c].Add(row);
-                }
-            }
-            return rec;
-        }
-
-        await using var cmd = new NpgsqlCommand(sql, conn, tx);
-        cmd.Parameters.AddWithValue(tenantId);
-        cmd.Parameters.AddWithValue(id);
-
-        var rows = await ReadRecordsAsync(cmd, spec, ct);
+        var rows = await ReadRecordsAsync(cmd, [tenantId, id], spec, ct);
         if (rows.Count == 0) return null;
         await LoadChildrenAsync(conn, tenantId, rows, ct, tx);
         return rows[0];
@@ -931,19 +839,17 @@ public static partial class GenericCrudEngine
         foreach (var f in spec.Fields) cols.Add(f.SqlColumn);
 
         var placeholders = string.Join(", ", Enumerable.Range(1, cols.Count).Select(i => i == 1 ? "public.core_company($1)" : $"${i}"));
-        await using var cmd = tx.CreateCommand($"insert into {spec.Table} ({string.Join(", ", cols)}) values ({placeholders})");
-        cmd.Parameters.AddWithValue(tx.TenantId);
-        cmd.Parameters.AddWithValue(record.Id.Value);
-        cmd.Parameters.AddWithValue(tx.Now);
-        cmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-        cmd.Parameters.AddWithValue(tx.Now);
-        cmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-        for (var i = 0; i < spec.Fields.Count; i++)
-            AddTypedParameter(cmd.Parameters, spec.Fields[i], record.Values[i]);
+        var cmd = tx.Sql($"insert into {spec.Table} ({string.Join(", ", cols)}) values ({placeholders})");
+        var args = new object?[cols.Count];
+        args[0] = tx.TenantId;
+        args[1] = record.Id.Value;
+        args[2] = args[4] = tx.Now;
+        args[3] = args[5] = tx.ActorId == Guid.Empty ? null : tx.ActorId;
+        BindFields(args, 6, record);
 
         try
         {
-            await cmd.ExecuteNonQueryAsync(ct);
+            await cmd.ExecuteAsync(args, ct);
             for (var c = 0; c < spec.Children.Count; c++)
                 await InsertChildrenAsync(tx, spec.Children[c], record.Id.Value, record.Children[c], ct);
 
@@ -968,18 +874,18 @@ public static partial class GenericCrudEngine
         var tenantParam = spec.Fields.Count + 3;
         var idParam = spec.Fields.Count + 4;
 
-        await using var cmd = tx.CreateCommand(
-            $"update {spec.Table} set {string.Join(", ", sets)} where tenant_id = public.core_tenant(${tenantParam}) and company_uuid = public.core_company(${tenantParam}) and id = ${idParam} and deleted_at is null");
-        cmd.Parameters.AddWithValue(tx.Now);
-        cmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-        for (var i = 0; i < spec.Fields.Count; i++)
-            AddTypedParameter(cmd.Parameters, spec.Fields[i], record.Values[i]);
-        cmd.Parameters.AddWithValue(tx.TenantId);
-        cmd.Parameters.AddWithValue(id);
+        var cmd = tx.Sql(
+            $"update {spec.Table} set {string.Join(", ", sets)} where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = ${tenantParam} and deleted_at is null) and id = ${idParam} and deleted_at is null");
+        var args = new object?[idParam];
+        args[0] = tx.Now;
+        args[1] = tx.ActorId == Guid.Empty ? null : tx.ActorId;
+        BindFields(args, 2, record);
+        args[^2] = tx.TenantId;
+        args[^1] = id;
 
         try
         {
-            await cmd.ExecuteNonQueryAsync(ct);
+            await cmd.ExecuteAsync(args, ct);
 
             for (var c = 0; c < spec.Children.Count; c++)
                 await MergeChildrenAsync(tx, spec.Children[c], id, existing.Children[c], record.Children[c], ct);
@@ -995,14 +901,14 @@ public static partial class GenericCrudEngine
         }
     }
 
-    internal static CrudRecord ReadRecordRow(NpgsqlDataReader reader, ResourceSpec spec)
+    internal static CrudRecord ReadRecordRow(DbDataReader reader, ResourceSpec spec)
     {
         var record = new CrudRecord(spec);
         ReadInto(reader, record);
         return record;
     }
 
-    internal static void ReadInto(NpgsqlDataReader reader, CrudRecord record, int offset = 0)
+    internal static void ReadInto(DbDataReader reader, CrudRecord record, int offset = 0)
     {
         var fields = record.Spec.Fields;
         record.Id = reader.GetGuid(offset);
@@ -1010,75 +916,18 @@ public static partial class GenericCrudEngine
             record.Values[i] = ReadTypedValue(reader, offset + i + 1, fields[i]);
     }
 
-    public static async Task<List<CrudRecord>> ReadRecordsAsync(NpgsqlCommand cmd, ResourceSpec spec, CancellationToken ct)
+    public static async Task<List<CrudRecord>> ReadRecordsAsync(Dapper.Command<object?[]> cmd, object?[] args, ResourceSpec spec, CancellationToken ct)
+    {
+        await using var reader = await cmd.ExecuteReaderAsync(args, cancellationToken: ct);
+        return await ReadRecordsAsync(reader, spec, ct);
+    }
+
+    internal static async Task<List<CrudRecord>> ReadRecordsAsync(DbDataReader reader, ResourceSpec spec, CancellationToken ct)
     {
         var list = new List<CrudRecord>(20);
-        await using var reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
             list.Add(ReadRecordRow(reader, spec));
         return list;
-    }
-
-    private static async Task ReadChildrenFromReaderAsync(
-        NpgsqlDataReader reader,
-        ChildSpec child,
-        int childIndex,
-        Dictionary<Guid, CrudRecord> byId,
-        CancellationToken ct)
-    {
-        while (await reader.ReadAsync(ct))
-        {
-            var row = new ChildRow(child.Fields.Count) { Id = reader.GetGuid(0) };
-            var parentId = reader.GetGuid(1);
-            for (var i = 0; i < child.Fields.Count; i++)
-                row.Values[i] = ReadTypedValue(reader, i + 2, child.Fields[i]);
-
-            if (byId.TryGetValue(parentId, out var parent))
-                parent.Children[childIndex].Add(row);
-        }
-    }
-
-    public static async Task LoadChildrenAsync(NpgsqlConnection conn, string tenantId, List<CrudRecord> records, CancellationToken ct, NpgsqlTransaction? tx = null)
-    {
-        if (records.Count == 0) return;
-        var spec = records[0].Spec;
-        if (spec.Children.Count == 0) return;
-
-        var ids = new Guid[records.Count];
-        var byId = new Dictionary<Guid, CrudRecord>(records.Count);
-        for (var i = 0; i < records.Count; i++)
-        {
-            var id = records[i].Id!.Value;
-            ids[i] = id;
-            byId[id] = records[i];
-        }
-
-        if (spec.Children.Count == 1)
-        {
-            var child = spec.Children[0];
-            await using var cmd = new NpgsqlCommand(child.SelectManySql, conn, tx);
-            cmd.Parameters.AddWithValue(tenantId);
-            cmd.Parameters.AddWithValue(ids);
-            await using var reader = await cmd.ExecuteReaderAsync(ct);
-            await ReadChildrenFromReaderAsync(reader, child, 0, byId, ct);
-            return;
-        }
-
-        await using var batch = new NpgsqlBatch(conn, tx);
-        for (var c = 0; c < spec.Children.Count; c++)
-        {
-            var cmd = new NpgsqlBatchCommand(spec.Children[c].SelectManySql);
-            cmd.Parameters.AddWithValue(tenantId);
-            cmd.Parameters.AddWithValue(ids);
-            batch.BatchCommands.Add(cmd);
-        }
-
-        await using var batchReader = await batch.ExecuteReaderAsync(ct);
-        for (var c = 0; c < spec.Children.Count; c++)
-        {
-            if (c > 0) await batchReader.NextResultAsync(ct);
-            await ReadChildrenFromReaderAsync(batchReader, spec.Children[c], c, byId, ct);
-        }
     }
 
     private static readonly JsonEncodedText IdPropertyName = JsonEncodedText.Encode("id");
@@ -1579,7 +1428,7 @@ public static partial class GenericCrudEngine
     private static readonly object BoxedTrue = true;
     private static readonly object BoxedFalse = false;
 
-    private static object? ReadTypedValue(NpgsqlDataReader reader, int ordinal, FieldSpec f)
+    private static object? ReadTypedValue(DbDataReader reader, int ordinal, FieldSpec f)
     {
         if (reader.IsDBNull(ordinal)) return null;
         return f.Kind switch
@@ -1599,22 +1448,14 @@ public static partial class GenericCrudEngine
         };
     }
 
-    private static void AddTypedParameter(NpgsqlParameterCollection parameters, FieldSpec f, object? value)
+    private static void BindFields(object?[] args, int offset, CrudRecord record)
     {
-        if (value is null)
-        {
-            parameters.AddWithValue(DBNull.Value);
-            return;
-        }
-
-        if (f.Kind == ColumnKind.Json)
-        {
-            parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = value });
-            return;
-        }
-
-        parameters.AddWithValue(value);
+        for (var i = 0; i < record.Spec.Fields.Count; i++)
+            args[offset + i] = FieldValue(record.Spec.Fields[i], record.Values[i]);
     }
+
+    private static object? FieldValue(FieldSpec field, object? value) =>
+        field.Kind == ColumnKind.Json ? PgSql.Typed(NpgsqlDbType.Jsonb, value) : value;
 
     private static JsonNode? ToJsonNode(FieldSpec f, object? value)
     {

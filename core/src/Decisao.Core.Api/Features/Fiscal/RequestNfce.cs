@@ -69,22 +69,23 @@ internal static class RequestNfce
         try { body = NfceContingency.Protect(settings, payload, context); }
         finally { CryptographicOperations.ZeroMemory(payload); }
 
-        await using var insert = tx.CreateCommand("""
+        var insert = tx.Sql("""
             insert into nfce_contingency
                 (tenant_id,company_uuid,store_id,id,sale_id,series_id,number,issued_at,request_hash,body,created_by,created_at,sync_generation)
             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$8,$12) on conflict do nothing
             """);
-        EstablishmentProfile.BindStore(insert, caller, storeId);
-        insert.Parameters.AddWithValue(input.Id);
-        insert.Parameters.AddWithValue(input.SaleId);
-        insert.Parameters.AddWithValue(input.SeriesId);
-        insert.Parameters.AddWithValue(number);
-        insert.Parameters.AddWithValue(issued);
-        insert.Parameters.AddWithValue(hash);
-        insert.Parameters.AddWithValue(body);
-        insert.Parameters.AddWithValue(caller.UserId);
-        insert.Parameters.AddWithValue(settings.SyncGeneration);
-        if (await insert.ExecuteNonQueryAsync(ct) == 0)
+        if (await insert.ExecuteAsync([
+            caller.TenantId, caller.CompanyUuid, storeId,
+            input.Id,
+            input.SaleId,
+            input.SeriesId,
+            number,
+            issued,
+            hash,
+            body,
+            caller.UserId,
+            settings.SyncGeneration
+        ], ct) == 0)
         {
             // A document on another series can win the unique sale or document constraint.
             await PriorAsync(tx, caller, storeId, input, hash, issuer.Series, ct);
@@ -101,7 +102,7 @@ internal static class RequestNfce
     private static async Task<(TerminalIssuer Issuer, string? IssuerGeneration, string? CompanyGeneration)>
         LockSeriesAsync(DbWriteTx tx, CallerContext caller, Guid storeId, Guid seriesId, CancellationToken ct)
     {
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             select i.cnpj, c.legal_name, i.municipality, i.state_registration, i.regime, i.revision,
                    f.series, f.last_number, i.sync_generation, c.sync_generation
             from fiscal_issuer i
@@ -117,9 +118,7 @@ internal static class RequestNfce
               and i.deleted_at is null and s.deleted_at is null and c.deleted_at is null
             for share of i, s
             """);
-        EstablishmentProfile.BindStore(cmd, caller, storeId);
-        cmd.Parameters.AddWithValue(seriesId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId, seriesId], cancellationToken: ct);
         if (!await r.ReadAsync(ct)) throw ProblemException.NotFound();
         if (r.IsDBNull(6)) throw Invalid("invalid_series");
         return (new TerminalIssuer(r.GetInt32(6), r.GetInt32(7), r.GetString(0), r.GetString(1), r.GetString(2),
@@ -130,7 +129,7 @@ internal static class RequestNfce
     private static async Task<SimulationDocument?> PriorAsync(DbWriteTx tx, CallerContext caller, Guid storeId,
         NfceRequest input, string hash, int series, CancellationToken ct)
     {
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             select c.id, c.store_id, c.request_hash, c.number, c.issued_at, c.terminal_id, c.created_by, a.digest
             from nfce_contingency c
             left join nfce_signature a on (a.tenant_id,a.company_uuid,a.store_id,a.document_id) =
@@ -138,11 +137,7 @@ internal static class RequestNfce
             where c.tenant_id = $1 and c.company_uuid = $2 and c.deleted_at is null
               and (c.id = $3 or c.sale_id = $4) order by (c.id = $3) desc limit 1
             """);
-        cmd.Parameters.AddWithValue(caller.TenantId);
-        cmd.Parameters.AddWithValue(caller.CompanyUuid);
-        cmd.Parameters.AddWithValue(input.Id);
-        cmd.Parameters.AddWithValue(input.SaleId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, input.Id, input.SaleId], cancellationToken: ct);
         if (!await r.ReadAsync(ct)) return null;
         if (r.GetGuid(1) != storeId) throw ProblemException.NotFound();
         if (r.GetGuid(0) != input.Id)
@@ -156,7 +151,7 @@ internal static class RequestNfce
     private static async Task<ContingencySale> CaptureAsync(DbWriteTx tx, CallerContext caller, Guid storeId,
         NfceRequest input, int revision, CancellationToken ct)
     {
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             select coalesce(o.customer_document,''), o.total, o.general_discount_amount, o.issue_date,
                    o.channel = 'counter' and o.offline_at is null,
                    o.channel in ('desktop','mobile') and o.offline_at is not null and o.seller_id = $5,
@@ -170,13 +165,10 @@ internal static class RequestNfce
             where o.tenant_id = $1 and o.company_uuid = $2 and o.store_id = $3 and o.id = $4
               and o.deleted_at is null for update of o
             """);
-        EstablishmentProfile.BindStore(cmd, caller, storeId);
-        cmd.Parameters.AddWithValue(input.SaleId);
-        cmd.Parameters.AddWithValue(caller.UserId);
         string cpf;
         decimal total, general;
         var day = BusinessDate.At(tx.Now);
-        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        await using (var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId, input.SaleId, caller.UserId], cancellationToken: ct))
         {
             if (!await r.ReadAsync(ct)) throw ProblemException.NotFound();
             if (!r.GetBoolean(6)) throw ProblemException.Conflict("unsupported_sale", "Confira a venda concluída.");

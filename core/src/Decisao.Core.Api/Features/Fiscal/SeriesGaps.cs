@@ -2,7 +2,6 @@ using System.Globalization;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Fiscal;
 
@@ -26,7 +25,7 @@ internal static class SeriesGaps
         var page = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             // Read the counter and receipts in one snapshot, even when a late receipt fills a gap.
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select f.series, f.terminal_id, f.last_number, n.number
                 from fiscal_series f
                 join fiscal_issuer i on (i.tenant_id,i.company_uuid,i.id) = (f.tenant_id,f.company_uuid,f.store_id)
@@ -37,12 +36,8 @@ internal static class SeriesGaps
                 where f.tenant_id = $1 and f.company_uuid = $2 and f.store_id = $3 and f.id = $4
                   and f.model = 65 and f.environment = 'homologation'
                   and f.deleted_at is null and i.deleted_at is null and s.deleted_at is null
-                """, conn);
-            EstablishmentProfile.BindStore(cmd, caller, storeId);
-            cmd.Parameters.AddWithValue(id);
-            cmd.Parameters.AddWithValue(cursor);
-            cmd.Parameters.AddWithValue(cursor + Window);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId, id, cursor, cursor + Window], cancellationToken: token);
             if (!await r.ReadAsync(token)) throw ProblemException.NotFound();
             var series = r.GetInt32(0);
             Guid? terminal = r.IsDBNull(1) ? null : r.GetGuid(1);

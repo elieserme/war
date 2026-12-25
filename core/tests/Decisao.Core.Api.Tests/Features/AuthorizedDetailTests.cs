@@ -8,6 +8,22 @@ public sealed class AuthorizedDetailTests(ApiFixture fixture)
     private TestApi Api => fixture.Api;
 
     [Fact]
+    public async Task MissingMembershipDoesNotExposeScopedDetail()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var seller = await Api.Member(owner, "seller");
+        var member = await Api.MemberId(owner, seller.Email);
+        var path = "/v1/colors/" + await Api.Create(owner, "/v1/colors", new { name = "Blue" });
+        (await Api.Get(path, seller)).Expect(200);
+        await Api.Exec("""
+            update membership set deleted_at = now()
+            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2
+            """, owner.CompanyId, Guid.Parse(member));
+        (await Api.Get(path, seller)).Problem(403, "membership_inactive");
+        (await Api.Get(path, owner)).Expect(200);
+    }
+
+    [Fact]
     public async Task RemovingOneOfThreeRolesHidesCostWithoutRevokingProductAccess()
     {
         var owner = await Api.SignUp("Loja A");
@@ -76,7 +92,10 @@ public sealed class AuthorizedDetailTests(ApiFixture fixture)
         var unitPath = "/v1/units/" + unit;
         (await Api.Get(unitPath, owner)).Expect(200);
         (await Api.Get(unitPath, other)).Problem(404, "not_found");
+        var color = await Api.Create(owner, "/v1/colors", new { name = "Blue" });
         (await Api.Post("/v1/auth/signout", new { refreshToken = owner.RefreshToken }, owner)).Expect(204);
+        (await Api.Get("/v1/colors/" + color, owner)).Problem(401, "token_invalid");
+        (await Api.Get("/v1/colors/" + Guid.NewGuid(), owner)).Problem(401, "token_invalid");
         (await Api.Get(unitPath, owner)).Problem(401, "token_invalid");
         (await Api.Get(path, owner)).Problem(401, "token_invalid");
         (await Api.Get("/v1/products/" + Guid.NewGuid(), owner)).Problem(401, "token_invalid");

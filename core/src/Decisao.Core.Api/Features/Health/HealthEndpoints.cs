@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Features.Fiscal;
 using Decisao.Core.Api.Infrastructure.Serialization;
 using Decisao.Core.Api.Infrastructure.Storage;
@@ -60,9 +61,10 @@ public static class HealthEndpoints
         {
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
-            await using var cmd = dataSource.CreateCommand(
+            await using var connection = await dataSource.OpenConnectionAsync(timeoutCts.Token);
+            var cmd = connection.Sql(
                 "select to_regprocedure('public.core_company(text)') is not null and to_regclass('public.audit_logs') is not null");
-            return await cmd.ExecuteScalarAsync(timeoutCts.Token) is true;
+            return await cmd.ExecuteScalarAsync([], timeoutCts.Token) is true;
         }
         catch
         {

@@ -1,0 +1,135 @@
+--- a/core/src/Decisao.Core.Api/Infrastructure/Data/AuthorizedDetail.cs
++++ b/core/src/Decisao.Core.Api/Infrastructure/Data/AuthorizedDetail.cs
+@@ -1,12 +1,34 @@
+ using Decisao.Core.Api.Infrastructure.Configuration;
+ using Decisao.Core.Api.Infrastructure.Http;
+ using Decisao.Core.Api.Infrastructure.Security;
+-using Npgsql;
++using System.Data.Common;
+
+ namespace Decisao.Core.Api.Infrastructure.Data;
+
+ public static partial class GenericCrudEngine
+ {
++    private const string AccessRowSql = $"""
++        with access_row(active, read_only, tenant_id, user_id, session_active, company_uuid, stores, roles, permissions) as materialized (
++            {MembershipReader.AccessSql}
++        )
++        """;
++
++    // Always overwrite both settings, even when the membership no longer exists.
++    private const string BindDetailScopeSql = $"""
++        {AccessRowSql}
++        select a.active, a.read_only, a.tenant_id, a.user_id, a.session_active, a.company_uuid,
++               a.stores, a.roles, a.permissions,
++               set_config('core.tenant_id', case when allowed then a.tenant_id::text else '' end, true),
++               set_config('core.company_uuid', case when allowed then a.company_uuid::text else '' end, true)
++        from (values (1)) seed(n)
++        left join access_row a on true
++        cross join lateral (
++            select a.active and a.session_active and a.user_id = $5
++                and '00000000-0000-0000-0000-000000000000'::uuid not in (a.tenant_id, a.company_uuid, a.user_id)
++                and ('owner' = any(a.roles) or $6 = any(a.permissions)) as allowed
++        ) gate
++        """;
++
+     private static string BuildAuthorizedDetailSql(ResourceSpec spec)
+     {
+         if (spec.Children.Count != 0 || spec.StoreJsonField is not null)
+@@ -14,10 +36,18 @@
+
+         // Keep the access row for denied or missing records so 401/403 take precedence over 404.
+         var fields = string.Join(", ", spec.Fields.Select(f => $"d.{f.SqlColumn}"));
++        if (spec.RowSecurity)
++            return $"""
++                select d.id, {fields}
++                from public.company c
++                join {spec.Table} d on d.tenant_id = c.tenant_id and d.company_uuid = c.company_uuid
++                where c.id = $1 and c.deleted_at is null and d.id = $2 and d.deleted_at is null
++                  and d.tenant_id = nullif(current_setting('core.tenant_id', true), '')::uuid
++                  and d.company_uuid = nullif(current_setting('core.company_uuid', true), '')::uuid
++                """;
++
+         return $"""
+-            with access_row(active, read_only, tenant_id, user_id, session_active, company_uuid, stores, roles, permissions) as materialized (
+-                {MembershipReader.AccessSql}
+-            )
++            {AccessRowSql}
+             select a.active, a.read_only, a.tenant_id, a.user_id, a.session_active, a.company_uuid,
+                    a.stores, a.roles, a.permissions, d.id, {fields}
+             from access_row a
+@@ -36,28 +66,44 @@
+         var graceDays = context.RequestServices.GetRequiredService<AppSettings>().BillingGraceDays;
+         return db.ReadAsync(claims.CompanyId, async (conn, token) =>
+         {
+-            var cmd = conn.Sql(sql);
+-
+-            var record = new CrudRecord(spec);
+-            CallerContext caller;
+-            await using (var reader = await cmd.ExecuteReaderAsync([
+-                claims.MembershipId!.Value, claims.CompanyId, PgSql.Typed(NpgsqlTypes.NpgsqlDbType.Uuid, claims.SessionId), graceDays,
+-                id,
+-                claims.UserId,
+-                permission
+-            ], cancellationToken: token))
++            if (spec.RowSecurity)
+             {
+-                var access = await MembershipReader.ReadAccessAsync(reader, token);
+-                caller = AuthHelpers.BindCaller(context, claims, access);
+-                caller.Require(permission);
+-                const int detailOffset = 9;
+-                if (reader.IsDBNull(detailOffset)) throw ProblemException.NotFound();
+-                ReadInto(reader, record, detailOffset);
++                var batch = new PgReadBatch(conn);
++                batch.Add(BindDetailScopeSql, [claims.MembershipId!.Value, claims.CompanyId, claims.SessionId,
++                    graceDays, claims.UserId, permission]);
++                batch.Add(sql, [claims.CompanyId, id]);
++                return await ReadAsync(await batch.ExecuteReaderAsync(token));
+             }
+
+-            await spec.Hooks.PreloadAsync(conn, null, caller, [record], token);
+-            if (!CanCallerSee(caller, spec, record)) throw ProblemException.NotFound();
+-            return WriteRecordResult(caller, record, context.RequestServices);
++            return await ReadAsync(await conn.Sql(sql).ExecuteReaderAsync([
++                claims.MembershipId!.Value, claims.CompanyId, claims.SessionId, graceDays,
++                id, claims.UserId, permission
++            ], cancellationToken: token));
++
++            async Task<IResult> ReadAsync(DbDataReader reader)
++            {
++                var record = new CrudRecord(spec);
++                CallerContext caller;
++                await using (reader)
++                {
++                    var access = await MembershipReader.ReadAccessAsync(reader, token);
++                    caller = AuthHelpers.BindCaller(context, claims, access);
++                    caller.Require(permission);
++                    var detailOffset = 9;
++                    if (spec.RowSecurity)
++                    {
++                        if (!await reader.NextResultAsync(token) || !await reader.ReadAsync(token))
++                            throw ProblemException.NotFound();
++                        detailOffset = 0;
++                    }
++                    if (reader.IsDBNull(detailOffset)) throw ProblemException.NotFound();
++                    ReadInto(reader, record, detailOffset);
++                }
++
++                await spec.Hooks.PreloadAsync(conn, null, caller, [record], token);
++                if (!CanCallerSee(caller, spec, record)) throw ProblemException.NotFound();
++                return WriteRecordResult(caller, record, context.RequestServices);
++            }
+         }, ct);
+     }
+ }
+--- a/core/src/Decisao.Core.Api/Infrastructure/Data/GenericCrudEngine.cs
++++ b/core/src/Decisao.Core.Api/Infrastructure/Data/GenericCrudEngine.cs
+@@ -310,7 +310,7 @@
+         var group = routes.MapGroup(prefix).WithTags(tag);
+         if (spec.RowSecurity && (joinDetailAccess || spec.Children.Count != 0))
+             throw new InvalidOperationException("Scoped reads require an authenticated caller and a flat resource.");
+-        var detailSql = joinDetailAccess ? BuildAuthorizedDetailSql(spec) : null;
++        var detailSql = joinDetailAccess || spec.RowSecurity ? BuildAuthorizedDetailSql(spec) : null;
+
+         group.MapGet("", async (HttpContext ctx, DbSession db, CancellationToken ct) =>
+         {

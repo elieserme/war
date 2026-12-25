@@ -1,5 +1,3 @@
-using Npgsql;
-
 namespace Decisao.Core.Api.Infrastructure.Data;
 
 public static partial class GenericCrudEngine
@@ -17,29 +15,24 @@ public static partial class GenericCrudEngine
         var values = string.Join(", ", Enumerable.Range(1, columns.Count).Select(i => i == 1 ? "public.core_company($1)" : $"${i}"));
         var sql = $"insert into {child.Table} ({string.Join(", ", columns)}) values ({values})";
         object actor = tx.ActorId == Guid.Empty ? DBNull.Value : tx.ActorId;
-        await using var batch = new NpgsqlBatch(tx.Connection, tx.Transaction);
+        var batch = new PgWriteBatch(tx);
         foreach (var row in rows)
         {
             row.Id ??= Guid.CreateVersion7();
-            var cmd = tx.CreateBatchCommand(sql);
-            cmd.Parameters.AddWithValue(tx.TenantId);
-            cmd.Parameters.AddWithValue(row.Id.Value);
-            cmd.Parameters.AddWithValue(parentId);
-            cmd.Parameters.AddWithValue(tx.Now);
-            cmd.Parameters.AddWithValue(actor);
-            cmd.Parameters.AddWithValue(tx.Now);
-            cmd.Parameters.AddWithValue(actor);
+            var args = new object?[columns.Count];
+            args[0] = tx.TenantId;
+            args[1] = row.Id.Value;
+            args[2] = parentId;
+            args[3] = args[5] = tx.Now;
+            args[4] = args[6] = actor;
             for (var i = 0; i < child.Fields.Count; i++)
-                AddTypedParameter(cmd.Parameters, child.Fields[i], row.Values[i]);
-            batch.BatchCommands.Add(cmd);
-            if (batch.BatchCommands.Count == ChildBatchSize)
-            {
-                await batch.ExecuteNonQueryAsync(ct);
-                batch.BatchCommands.Clear();
-            }
+                args[i + 7] = FieldValue(child.Fields[i], row.Values[i]);
+            batch.Add(sql, args);
+            if (batch.Count == ChildBatchSize)
+                await batch.ExecuteAsync(ct);
         }
-        if (batch.BatchCommands.Count > 0)
-            await batch.ExecuteNonQueryAsync(ct);
+        if (batch.Count > 0)
+            await batch.ExecuteAsync(ct);
     }
 
     private static async Task MergeChildrenAsync(DbWriteTx tx, ChildSpec child, Guid parentId, List<ChildRow> existing, List<ChildRow> incoming, CancellationToken ct)
@@ -48,11 +41,7 @@ public static partial class GenericCrudEngine
         var toDelete = existing.Where(e => e.Id.HasValue && !keptIds.Contains(e.Id.Value)).Select(e => e.Id!.Value).ToArray();
         if (toDelete.Length > 0)
         {
-            await using var del = tx.CreateCommand($"update {child.Table} set deleted_at = now(), updated_at = now(), updated_by = $3 where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2) and deleted_at is null");
-            del.Parameters.AddWithValue(tx.TenantId);
-            del.Parameters.AddWithValue(toDelete);
-            del.Parameters.AddWithValue(tx.ActorId);
-            await del.ExecuteNonQueryAsync(ct);
+            await tx.Sql($"update {child.Table} set deleted_at = now(), updated_at = now(), updated_by = $3 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = any($2) and deleted_at is null").ExecuteAsync([tx.TenantId, toDelete, tx.ActorId], ct);
         }
 
         var existingIds = existing.Where(e => e.Id.HasValue).Select(e => e.Id!.Value).ToHashSet();
@@ -62,8 +51,8 @@ public static partial class GenericCrudEngine
             sets.Add($"{child.Fields[i].SqlColumn} = ${i + 3}");
         var tenantP = child.Fields.Count + 3;
         var idP = child.Fields.Count + 4;
-        var sql = $"update {child.Table} set {string.Join(", ", sets)} where tenant_id = public.core_tenant(${tenantP}) and company_uuid = public.core_company(${tenantP}) and id = ${idP} and deleted_at is null";
-        await using var batch = new NpgsqlBatch(tx.Connection, tx.Transaction);
+        var sql = $"update {child.Table} set {string.Join(", ", sets)} where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = ${tenantP} and deleted_at is null) and id = ${idP} and deleted_at is null";
+        var batch = new PgWriteBatch(tx);
         foreach (var row in incoming)
         {
             if (row.Id is not Guid id || !existingIds.Contains(id))
@@ -71,22 +60,19 @@ public static partial class GenericCrudEngine
                 toInsert.Add(row);
                 continue;
             }
-            var cmd = tx.CreateBatchCommand(sql);
-            cmd.Parameters.AddWithValue(tx.Now);
-            cmd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
+            var args = new object?[idP];
+            args[0] = tx.Now;
+            args[1] = tx.ActorId == Guid.Empty ? null : tx.ActorId;
+            args[^2] = tx.TenantId;
+            args[^1] = id;
             for (var i = 0; i < child.Fields.Count; i++)
-                AddTypedParameter(cmd.Parameters, child.Fields[i], row.Values[i]);
-            cmd.Parameters.AddWithValue(tx.TenantId);
-            cmd.Parameters.AddWithValue(id);
-            batch.BatchCommands.Add(cmd);
-            if (batch.BatchCommands.Count == ChildBatchSize)
-            {
-                await batch.ExecuteNonQueryAsync(ct);
-                batch.BatchCommands.Clear();
-            }
+                args[i + 2] = FieldValue(child.Fields[i], row.Values[i]);
+            batch.Add(sql, args);
+            if (batch.Count == ChildBatchSize)
+                await batch.ExecuteAsync(ct);
         }
-        if (batch.BatchCommands.Count > 0)
-            await batch.ExecuteNonQueryAsync(ct);
+        if (batch.Count > 0)
+            await batch.ExecuteAsync(ct);
         if (toInsert.Count > 0)
             await InsertChildrenAsync(tx, child, parentId, toInsert, ct);
     }

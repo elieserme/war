@@ -29,12 +29,11 @@ public static partial class PlatformAuthAccountsEndpoints
 
         await db.WriteGlobalAsync(async (conn, tx, token) =>
         {
-            await using var find = new NpgsqlCommand("""
+            var find = conn.Sql("""
                 select id from platform_account
                 where email = $1 and role = 'operator' and status = 'active' for update
-                """, conn, tx);
-            find.Parameters.AddWithValue(email);
-            if (await find.ExecuteScalarAsync(token) is not Guid id)
+                """, tx);
+            if (await find.ExecuteScalarAsync([email], token) is not Guid id)
                 throw ProblemException.NotFound("Operador ativo não encontrado.");
             if (id == caller.AccountId)
                 throw ProblemException.Conflict("self", "Solicite a redefinição a outro operador.");
@@ -47,18 +46,16 @@ public static partial class PlatformAuthAccountsEndpoints
         PlatformCaller caller, Guid id, JsonObject? data, CancellationToken tok)
     {
         var now = DateTimeOffset.UtcNow;
-        await using var upd = new NpgsqlCommand("""
+        var upd = conn.Sql("""
             update platform_account
             set totp_secret = null, totp_enabled_at = null, totp_last_step = 0, updated_at = $1,
                 totp_recovery_codes = '{}', pending_totp_secret = null, mfa_challenge = null
             where id = $2
             returning id, email, name, role, status, partner_id, totp_enabled_at, last_login_at, created_at
-            """, conn, tx);
-        upd.Parameters.AddWithValue(now);
-        upd.Parameters.AddWithValue(id);
+            """, tx);
 
         JsonObject? view = null;
-        await using (var r = await upd.ExecuteReaderAsync(tok))
+        await using (var r = await upd.ExecuteReaderAsync([now, id], cancellationToken: tok))
         {
             if (await r.ReadAsync(tok))
                 view = PlatformShared.ReadAccountView(r);

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -25,7 +26,7 @@ internal static class SimulationDocuments
         var documents = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             // Offline creation is the issue time, even if the terminal reconnects days later.
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select n.id, n.sale_id, n.digest, n.issued_at, n.series_id, n.series, n.number, n.revision
                 from fiscal_issuer i
                 join store s on (s.tenant_id,s.company_uuid,s.id) = (i.tenant_id,i.company_uuid,i.id)
@@ -46,10 +47,11 @@ internal static class SimulationDocuments
                 where i.tenant_id = $1 and i.company_uuid = $2 and i.id = $3
                   and i.deleted_at is null and s.deleted_at is null
                 order by n.issued_at desc, n.id desc
-                """, conn);
-            EstablishmentProfile.BindStore(cmd, caller, storeId);
-            cmd.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Text, (object?)status ?? DBNull.Value);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([
+                caller.TenantId, caller.CompanyUuid, storeId,
+                PgSql.Typed(NpgsqlTypes.NpgsqlDbType.Text, status)
+            ], cancellationToken: token);
             if (!await r.ReadAsync(token)) throw ProblemException.NotFound();
             var items = new List<SimulationDocument>();
             // Acceptance is revision 1 of the document. Dispatch outcomes have a separate lifecycle.
@@ -73,7 +75,7 @@ internal static class SimulationDocuments
         ctx.Response.Headers.CacheControl = "no-store";
         var archive = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select coalesce(a.body,c.body), coalesce(a.digest,c.digest), c.request_hash, c.sale_id, c.series_id, c.number,
                        a.id, a.fingerprint
                 from nfce_contingency c
@@ -87,10 +89,8 @@ internal static class SimulationDocuments
                   and coalesce(a.digest,c.digest) is not null
                   and f.model = 65 and f.environment = 'homologation' and f.deleted_at is null
                   and c.deleted_at is null and i.deleted_at is null and s.deleted_at is null
-                """, conn);
-            EstablishmentProfile.BindStore(cmd, caller, storeId);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId, id], cancellationToken: token);
             if (!await r.ReadAsync(token)) throw ProblemException.NotFound();
             return ReadArchive(r);
         }, ct);
@@ -100,7 +100,7 @@ internal static class SimulationDocuments
     internal sealed record Archive(byte[] Body, string Digest, string Hash, Guid Sale, Guid Series, int Number,
         Guid? EventId, string Fingerprint);
 
-    internal static Archive ReadArchive(NpgsqlDataReader r) =>
+    internal static Archive ReadArchive(DbDataReader r) =>
         new(r.GetFieldValue<byte[]>(0), r.GetString(1), r.GetString(2), r.GetGuid(3), r.GetGuid(4),
             r.GetInt32(5), r.IsDBNull(6) ? null : r.GetGuid(6), r.IsDBNull(7) ? "" : r.GetString(7));
 

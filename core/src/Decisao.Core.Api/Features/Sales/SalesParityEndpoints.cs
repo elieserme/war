@@ -10,7 +10,6 @@ using Decisao.Core.Api.Features.Reports;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Sales;
 
@@ -138,17 +137,19 @@ public static class SalesParityEndpoints
         var products = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             var map = new Dictionary<Guid, ProductCalcInfo>(productIds.Count);
-            await using var cmd = new NpgsqlCommand("""
+            var batch = DbSession.CreateScopedRead(conn, caller);
+            batch.Add("""
                 select p.id, p.sku, p.name, p.active, p.allow_fraction, p.sale_price,
                        p.promo_price, p.promo_starts_at, p.promo_ends_at, coalesce(u.code, 'UN')
                 from active_product p
                 left join active_unit u on u.company_uuid = p.company_uuid and u.id = p.unit_id
-                where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.id = any($2)
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(productIds.ToArray());
+                where p.tenant_id = $1 and p.company_uuid = $2
+                  and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                  and p.id = any($3)
+                """, [caller.TenantId, caller.CompanyUuid, productIds.ToArray()]);
 
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            await using var r = await batch.ExecuteReaderAsync(token);
+            await r.NextResultAsync(token);
             while (await r.ReadAsync(token))
             {
                 map[r.GetGuid(0)] = new ProductCalcInfo(
@@ -397,10 +398,8 @@ public static class SalesParityEndpoints
             var pmNames = new Dictionary<Guid, string>(pmIds.Length);
             if (pmIds.Length > 0)
             {
-                await using var cmd = new NpgsqlCommand("select id, name from active_payment_method where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2)", conn);
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                cmd.Parameters.AddWithValue(pmIds);
-                await using var r = await cmd.ExecuteReaderAsync(token);
+                var cmd = conn.Sql("select id, name from active_payment_method where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and id = any($3)");
+                await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, pmIds], cancellationToken: token);
                 while (await r.ReadAsync(token))
                     pmNames[r.GetGuid(0)] = r.GetString(1);
             }
@@ -426,17 +425,17 @@ public static class SalesParityEndpoints
             }
 
             JsonObject? nfceObj = null;
-            await using (var cmd = new NpgsqlCommand("""
-                select series, number, access_key, qr_code, consult_url, environment, authorized_at, contingency is not null
-                from fiscal_document
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and source_type = 'sales_order' and source_id = $2
-                  and kind = 'nfce' and status = 'authorized'
-                order by created_at desc limit 1
-                """, conn))
             {
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                cmd.Parameters.AddWithValue(id);
-                await using var r = await cmd.ExecuteReaderAsync(token);
+                var cmd = conn.Sql("""
+                    select series, number, access_key, qr_code, consult_url, environment, authorized_at, contingency is not null
+                    from fiscal_document
+                    where tenant_id = $1 and company_uuid = $2
+                      and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+                      and source_type = 'sales_order' and source_id = $3
+                      and kind = 'nfce' and status = 'authorized'
+                    order by created_at desc limit 1
+                    """);
+                await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: token);
                 if (await r.ReadAsync(token))
                 {
                     nfceObj = new JsonObject

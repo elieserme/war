@@ -18,11 +18,11 @@ Estas regras definem a arquitetura de destino do Core em .NET 11 e se aplicam a 
 
 ## 3. Banco de dados, multi-tenancy e Dapper.AOT
 
-- Siga a [D59](../docs/architecture/DECISIONS.md). Prefira Dapper.AOT em novas consultas com SQL estável e projeção tipada quando reduzir o mapeamento manual. Preserve Npgsql direto para o CRUD dinâmico, escritas em lote e leituras que exigem controle do leitor. Mantenha consultas simples existentes quando a conversão não trouxer benefício concreto.
+- Siga a [D61](../docs/architecture/DECISIONS.md). Execute o SQL da API com Dapper.AOT. Prefira projeções tipadas para contratos estáveis. Use `conn.Sql`, `tx.Sql`, `PgReadBatch` ou `PgWriteBatch` para SQL posicional, leitores e lotes. Em escritas de negócio use a transação de `DbWriteTx` para manter auditoria e sincronização.
 - Preserve o escopo autenticado, a conexão, a transação quando houver e o cancelamento. Para validar novas chamadas Dapper, confira os interceptores gerados com `-p:EmitCompilerGeneratedFiles=true` e exercite o caminho publicado em Native AOT.
-- Aplique `[DapperAot]` a toda classe ou método que execute Dapper. Use parâmetros explícitos ou tipos concretos. Evite tipos anônimos dinâmicos complexos que impeçam a geração do interceptor.
+- Aplique `[DapperAot]` a toda classe ou método que chame extensões de `SqlMapper` e às fábricas de comandos. Confira os interceptores com `python3 tests/test_dapper_aot.py` após o build Release com emissão de fontes. Use parâmetros explícitos ou tipos concretos. Evite tipos anônimos dinâmicos complexos que impeçam a geração do interceptor.
 - Escreva SQL puro e legível. Use `snake_case` para tabelas e colunas. Liste as colunas em todo `SELECT`. Nunca use `SELECT *`.
-- Não use RLS. Toda tabela de negócio deve ter uma coluna `tenant_id UUID NOT NULL` indexada.
+- A [D66](../docs/architecture/DECISIONS.md) limita o piloto de RLS a `public.color`, `public.cost_center`, `public.service_order_question`, `public.contract_template`, `public.brand`, `public.brand_model`, `public.unit`, `public.product_category` e `public.product`. Vincule tenant e empresa do contexto autenticado localmente à transação. Preserve os filtros explícitos, inclusive nas views e nos lotes. A ativação depende de todas as instâncias compatíveis. Toda tabela de negócio deve ter uma coluna `tenant_id UUID NOT NULL` indexada.
 - Toda operação `SELECT`, `UPDATE` ou `DELETE` em tabela multi-tenant deve incluir `WHERE tenant_id = @TenantId`. Obtenha `@TenantId` exclusivamente do contexto autenticado (`ITenantContext`). Nunca aceite esse valor do payload da requisição.
 - Adicione `deleted_at TIMESTAMPTZ NULL` às tabelas principais. Inclua `AND deleted_at IS NULL` nas consultas de leitura padrão dessas tabelas.
 

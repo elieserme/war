@@ -1,0 +1,16 @@
+{"route":"stock","clients":8,"round":1,"version":"previous","count":512,"rps":324,"p95":39.794,"db":{"calls":1024,"planUs":1013,"execUs":11728,"hits":1915.08}}
+{"route":"stock","clients":8,"round":1,"version":"current","count":512,"rps":704,"p95":22.827,"db":{"calls":1024,"planUs":647,"execUs":2268,"hits":217.58}}
+{"route":"stock","clients":8,"round":2,"version":"current","count":512,"rps":895,"p95":11.958,"db":{"calls":1024,"planUs":0,"execUs":2109,"hits":213.5}}
+{"route":"stock","clients":8,"round":2,"version":"previous","count":512,"rps":452,"p95":23.687,"db":{"calls":1024,"planUs":0,"execUs":9295,"hits":1911}}
+{"route":"stock","clients":8,"round":3,"version":"previous","count":512,"rps":461,"p95":23.804,"db":{"calls":1024,"planUs":0,"execUs":9502,"hits":1911}}
+{"route":"stock","clients":8,"round":3,"version":"current","count":512,"rps":908,"p95":12.543,"db":{"calls":1024,"planUs":0,"execUs":2017,"hits":213.5}}
+{"route":"stock","clients":8,"round":4,"version":"current","count":512,"rps":873,"p95":12.776,"db":{"calls":1024,"planUs":0,"execUs":2030,"hits":213.5}}
+{"route":"stock","clients":8,"round":4,"version":"previous","count":512,"rps":496,"p95":20.664,"db":{"calls":1024,"planUs":0,"execUs":9039,"hits":1911}}
+{"route":"stock","clients":32,"round":1,"version":"previous","count":512,"rps":440,"p95":120.938,"db":{"calls":1024,"planUs":3513,"execUs":24956,"hits":1923.25}}
+{"route":"stock","clients":32,"round":1,"version":"current","count":512,"rps":787,"p95":76.05,"db":{"calls":1024,"planUs":2428,"execUs":5036,"hits":227.11}}
+{"route":"stock","clients":32,"round":2,"version":"current","count":512,"rps":1019,"p95":46.539,"db":{"calls":1024,"planUs":0,"execUs":4272,"hits":213.5}}
+{"route":"stock","clients":32,"round":2,"version":"previous","count":512,"rps":516,"p95":86.095,"db":{"calls":1024,"planUs":0,"execUs":24677,"hits":1911}}
+{"route":"stock","clients":32,"round":3,"version":"previous","count":512,"rps":531,"p95":84.998,"db":{"calls":1024,"planUs":0,"execUs":24063,"hits":1911}}
+{"route":"stock","clients":32,"round":3,"version":"current","count":512,"rps":975,"p95":49.932,"db":{"calls":1024,"planUs":0,"execUs":4809,"hits":213.5}}
+{"route":"stock","clients":32,"round":4,"version":"current","count":512,"rps":1100,"p95":42.421,"db":{"calls":1024,"planUs":0,"execUs":4452,"hits":213.5}}
+{"route":"stock","clients":32,"round":4,"version":"previous","count":512,"rps":490,"p95":95.2,"db":{"calls":1024,"planUs":0,"execUs":23231,"hits":1911}}

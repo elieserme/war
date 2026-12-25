@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Decisao.Core.Api.Features.Auth;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -67,7 +68,7 @@ internal static class PlatformShared
         var now = DateTimeOffset.UtcNow;
         var state = await db.ReadGlobalAsync(async (conn, tok) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select a.email, a.role, a.partner_id, a.status,
                        exists (
                            select 1 from platform_session s
@@ -78,12 +79,13 @@ internal static class PlatformShared
                        )
                 from platform_account a
                 where a.id = $1
-                """, conn);
-            cmd.Parameters.AddWithValue(claims.UserId);
-            cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)claims.SessionId ?? DBNull.Value });
-            cmd.Parameters.AddWithValue(now);
+                """);
 
-            await using var r = await cmd.ExecuteReaderAsync(tok);
+            await using var r = await cmd.ExecuteReaderAsync([
+                claims.UserId,
+                PgSql.Typed(NpgsqlDbType.Uuid, claims.SessionId),
+                now
+            ], cancellationToken: tok);
             if (!await r.ReadAsync(tok))
                 return (Found: false, Email: string.Empty, Role: string.Empty, PartnerId: (Guid?)null, Status: string.Empty, Live: false);
 
@@ -139,19 +141,20 @@ internal static class PlatformShared
         DateTimeOffset now,
         CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             insert into platform_audit (id, account_id, action, target_type, target_id, data, ip, created_at)
             values ($1, $2, $3, $4, $5, $6, $7, $8)
-            """, conn, tx);
-        cmd.Parameters.AddWithValue(Guid.CreateVersion7());
-        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)caller?.AccountId ?? DBNull.Value });
-        cmd.Parameters.AddWithValue(action);
-        cmd.Parameters.AddWithValue(string.IsNullOrEmpty(targetType) ? DBNull.Value : targetType);
-        cmd.Parameters.AddWithValue(string.IsNullOrEmpty(targetId) ? DBNull.Value : targetId);
-        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = (data ?? new JsonObject()).ToJsonString() });
-        cmd.Parameters.AddWithValue((object?)caller?.Ip ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(now);
-        await cmd.ExecuteNonQueryAsync(ct);
+            """, tx);
+        await cmd.ExecuteAsync([
+            Guid.CreateVersion7(),
+            PgSql.Typed(NpgsqlDbType.Uuid, caller?.AccountId),
+            action,
+            string.IsNullOrEmpty(targetType) ? DBNull.Value : targetType,
+            string.IsNullOrEmpty(targetId) ? DBNull.Value : targetId,
+            PgSql.Typed(NpgsqlDbType.Jsonb, (data ?? new JsonObject()).ToJsonString()),
+            caller?.Ip,
+            now
+        ], ct);
     }
 
     public static async Task EnqueueMailAsync(
@@ -167,17 +170,18 @@ internal static class PlatformShared
         if (string.IsNullOrWhiteSpace(toEmail))
             return;
 
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             insert into public.email_outbox (id, company_id, to_email, template, payload, status, attempts, send_after, created_at)
             values ($1, $2, $3, $4, $5, 'pending', 0, $6, $6)
-            """, conn, tx);
-        cmd.Parameters.AddWithValue(Guid.CreateVersion7());
-        cmd.Parameters.AddWithValue(string.IsNullOrEmpty(companyId) ? DBNull.Value : companyId);
-        cmd.Parameters.AddWithValue(toEmail);
-        cmd.Parameters.AddWithValue(template);
-        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = payload.ToJsonString() });
-        cmd.Parameters.AddWithValue(now);
-        await cmd.ExecuteNonQueryAsync(ct);
+            """, tx);
+        await cmd.ExecuteAsync([
+            Guid.CreateVersion7(),
+            string.IsNullOrEmpty(companyId) ? DBNull.Value : companyId,
+            toEmail,
+            template,
+            PgSql.Typed(NpgsqlDbType.Jsonb, payload.ToJsonString()),
+            now
+        ], ct);
     }
 
     public static async Task EndAccountSessionsAsync(
@@ -187,12 +191,7 @@ internal static class PlatformShared
         DateTimeOffset now,
         CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand(
-            "update platform_session set revoked_at = $1 where account_id = $2 and revoked_at is null",
-            conn, tx);
-        cmd.Parameters.AddWithValue(now);
-        cmd.Parameters.AddWithValue(accountId);
-        await cmd.ExecuteNonQueryAsync(ct);
+        await conn.Sql("update platform_session set revoked_at = $1 where account_id = $2 and revoked_at is null", tx).ExecuteAsync([now, accountId], ct);
     }
 
     public static async Task<JsonObject> ReadJsonObjectAsync(HttpContext ctx, CancellationToken ct, bool allowEmpty = false)
@@ -469,7 +468,7 @@ internal static class PlatformShared
             ["createdAt"] = FormatInstant(createdAt),
         };
 
-    public static JsonObject ReadAccountView(NpgsqlDataReader r, int o = 0) => BuildAccountView(
+    public static JsonObject ReadAccountView(DbDataReader r, int o = 0) => BuildAccountView(
         id: r.GetGuid(o),
         email: r.GetString(o + 1),
         name: r.GetString(o + 2),
@@ -539,13 +538,12 @@ public static partial class PlatformAuthAccountsEndpoints
         var caller = await PlatformShared.AuthenticateAsync(ctx, db, ct);
         var account = await db.ReadGlobalAsync(async (conn, tok) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, email, name, role, status, partner_id, totp_enabled_at, last_login_at, created_at
                 from platform_account
                 where id = $1
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.AccountId);
-            await using var r = await cmd.ExecuteReaderAsync(tok);
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([caller.AccountId], cancellationToken: tok);
             if (!await r.ReadAsync(tok))
                 throw ProblemException.Unauthorized("token_invalid", "Entre de novo.");
             return PlatformShared.ReadAccountView(r);
@@ -580,26 +578,17 @@ public static partial class PlatformAuthAccountsEndpoints
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var sel = new NpgsqlCommand(
-                "select password_hash from platform_account where id = $1 for update",
-                conn, tx);
-            sel.Parameters.AddWithValue(caller.AccountId);
-            var existingHash = await sel.ExecuteScalarAsync(tok) as string;
+            var sel = conn.Sql("select password_hash from platform_account where id = $1 for update", tx);
+            var existingHash = await sel.ExecuteScalarAsync([caller.AccountId], tok) as string;
             if (existingHash is null || !await hasher.VerifyAsync(currentPassword!, existingHash, tok))
                 throw ProblemException.Invalid("currentPassword", "Senha atual incorreta.");
 
             var nextHash = await hasher.HashAsync(newPassword!, tok);
-            await using var upd = new NpgsqlCommand(
-                "update platform_account set password_hash = $1, updated_at = $2, mfa_challenge = null, pending_totp_secret = null where id = $3",
-                conn, tx);
-            upd.Parameters.AddWithValue(nextHash);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(caller.AccountId);
-            await upd.ExecuteNonQueryAsync(tok);
+            await conn.Sql("update platform_account set password_hash = $1, updated_at = $2, mfa_challenge = null, pending_totp_secret = null where id = $3", tx).ExecuteAsync([nextHash, now, caller.AccountId], tok);
 
             if (caller.SessionId is { } sid)
             {
-                await using var rev = new NpgsqlCommand("""
+                var rev = conn.Sql("""
                     update platform_session
                     set revoked_at = $1
                     where account_id = $2
@@ -607,11 +596,8 @@ public static partial class PlatformAuthAccountsEndpoints
                       and family_id <> coalesce(
                           (select family_id from platform_session where id = $3 or family_id = $3 limit 1),
                           $3)
-                    """, conn, tx);
-                rev.Parameters.AddWithValue(now);
-                rev.Parameters.AddWithValue(caller.AccountId);
-                rev.Parameters.AddWithValue(sid);
-                await rev.ExecuteNonQueryAsync(tok);
+                    """, tx);
+                await rev.ExecuteAsync([now, caller.AccountId, sid], tok);
             }
 
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "password.changed", "account", caller.AccountId.ToString(), null, now, tok);
@@ -653,15 +639,13 @@ public static partial class PlatformAuthAccountsEndpoints
         var (response, failureError) = await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, email, name, role, status, partner_id, totp_secret, totp_enabled_at, totp_last_step,
                        failed_login_count, locked_until, last_login_at, created_at, pending_totp_secret
                 from platform_account
                 where id = $1 and mfa_challenge = $2
                 for update
-                """, conn, tx);
-            cmd.Parameters.AddWithValue(claims.UserId);
-            cmd.Parameters.AddWithValue(challengeId);
+                """, tx);
 
             bool recovering;
             Guid id;
@@ -673,7 +657,7 @@ public static partial class PlatformAuthAccountsEndpoints
             int failedCount;
             DateTimeOffset createdAt;
 
-            await using (var r = await cmd.ExecuteReaderAsync(tok))
+            await using (var r = await cmd.ExecuteReaderAsync([claims.UserId, challengeId], cancellationToken: tok))
             {
                 if (!await r.ReadAsync(tok))
                     throw ProblemException.Unauthorized("token_invalid", "Entre de novo.");
@@ -725,14 +709,7 @@ public static partial class PlatformAuthAccountsEndpoints
                     nextFailed = 0;
                     nextLocked = now.AddMinutes(15);
                 }
-                await using var failCmd = new NpgsqlCommand(
-                    "update platform_account set failed_login_count = $1, locked_until = $2, updated_at = $3 where id = $4",
-                    conn, tx);
-                failCmd.Parameters.AddWithValue(nextFailed);
-                failCmd.Parameters.AddWithValue((object?)nextLocked ?? DBNull.Value);
-                failCmd.Parameters.AddWithValue(now);
-                failCmd.Parameters.AddWithValue(id);
-                await failCmd.ExecuteNonQueryAsync(tok);
+                await conn.Sql("update platform_account set failed_login_count = $1, locked_until = $2, updated_at = $3 where id = $4", tx).ExecuteAsync([nextFailed, nextLocked, now, id], tok);
 
                 // Commit failure counter before returning 401
                 return (
@@ -744,7 +721,7 @@ public static partial class PlatformAuthAccountsEndpoints
             var effectiveEnabledAt = recovering ? now : totpEnabledAt ?? now;
             var (codes, hashes) = isSetup ? AuthParityEndpoints.GenerateRecoveryCodes() : (Array.Empty<string>(), Array.Empty<string>());
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update platform_account
                 set totp_last_step = $1, totp_enabled_at = $2, failed_login_count = 0,
                     locked_until = null, last_login_at = $3, updated_at = $3,
@@ -752,13 +729,8 @@ public static partial class PlatformAuthAccountsEndpoints
                     pending_totp_secret = null,
                     totp_recovery_codes = case when cardinality($5::text[]) > 0 then $5 else totp_recovery_codes end
                 where id = $4
-                """, conn, tx);
-            upd.Parameters.AddWithValue(matchedStep.Value);
-            upd.Parameters.AddWithValue(effectiveEnabledAt);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(id);
-            upd.Parameters.AddWithValue(hashes);
-            await upd.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await upd.ExecuteAsync([matchedStep.Value, effectiveEnabledAt, now, id, hashes], tok);
             if (recovering)
                 await PlatformShared.EndAccountSessionsAsync(conn, tx, id, now, tok);
 
@@ -799,15 +771,14 @@ public static partial class PlatformAuthAccountsEndpoints
         var (response, error) = await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select s.id, s.account_id, s.family_id, s.expires_at, s.revoked_at,
                        a.email, a.name, a.role, a.status, a.partner_id, a.totp_enabled_at, a.last_login_at, a.created_at
                 from platform_session s
                 join platform_account a on a.id = s.account_id
                 where s.token_hash = $1
                 for update of s
-                """, conn, tx);
-            cmd.Parameters.AddWithValue(tokenHash);
+                """, tx);
 
             Guid sessionId, accountId, familyId;
             DateTimeOffset expiresAt;
@@ -818,7 +789,7 @@ public static partial class PlatformAuthAccountsEndpoints
             DateTimeOffset? lastLoginAt;
             DateTimeOffset createdAt;
 
-            await using (var r = await cmd.ExecuteReaderAsync(tok))
+            await using (var r = await cmd.ExecuteReaderAsync([tokenHash], cancellationToken: tok))
             {
                 if (!await r.ReadAsync(tok))
                     return ((JsonObject?)null, ProblemException.Unauthorized("token_invalid", "Sessão inválida. Entre de novo."));
@@ -841,24 +812,14 @@ public static partial class PlatformAuthAccountsEndpoints
             if (revokedAt.HasValue)
             {
                 // Refresh token reuse: revoke whole session family
-                await using var revFam = new NpgsqlCommand(
-                    "update platform_session set revoked_at = $1 where family_id = $2 and revoked_at is null",
-                    conn, tx);
-                revFam.Parameters.AddWithValue(now);
-                revFam.Parameters.AddWithValue(familyId);
-                await revFam.ExecuteNonQueryAsync(tok);
+                await conn.Sql("update platform_session set revoked_at = $1 where family_id = $2 and revoked_at is null", tx).ExecuteAsync([now, familyId], tok);
                 return ((JsonObject?)null, ProblemException.Unauthorized("token_invalid", "Sessão inválida. Entre de novo."));
             }
 
             if (expiresAt <= now || !string.Equals(status, "active", StringComparison.Ordinal))
                 return ((JsonObject?)null, ProblemException.Unauthorized("token_invalid", "Sessão inválida. Entre de novo."));
 
-            await using var revOne = new NpgsqlCommand(
-                "update platform_session set revoked_at = $1 where id = $2",
-                conn, tx);
-            revOne.Parameters.AddWithValue(now);
-            revOne.Parameters.AddWithValue(sessionId);
-            await revOne.ExecuteNonQueryAsync(tok);
+            await conn.Sql("update platform_session set revoked_at = $1 where id = $2", tx).ExecuteAsync([now, sessionId], tok);
 
             var accountView = PlatformShared.BuildAccountView(accountId, email, name, role, status, partnerId, mfaEnabled, lastLoginAt, createdAt);
             var tokens = await IssueSessionTokensAsync(conn, tx, jwt, settings, accountId, email, role, familyId, ip, ua, now, accountView, tok);
@@ -883,15 +844,13 @@ public static partial class PlatformAuthAccountsEndpoints
 
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 update platform_session
                 set revoked_at = $1
                 where revoked_at is null
                   and family_id in (select family_id from platform_session where token_hash = $2)
-                """, conn, tx);
-            cmd.Parameters.AddWithValue(now);
-            cmd.Parameters.AddWithValue(tokenHash);
-            await cmd.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await cmd.ExecuteAsync([now, tokenHash], tok);
             return true;
         }, ct);
 
@@ -903,13 +862,13 @@ public static partial class PlatformAuthAccountsEndpoints
         await PlatformShared.RequireOperatorAsync(ctx, db, ct);
         var arr = await db.ReadGlobalAsync(async (conn, tok) =>
         {
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, email, name, role, status, partner_id, totp_enabled_at, last_login_at, created_at
                 from platform_account
                 order by status, name
-                """, conn);
+                """);
             var list = new JsonArray();
-            await using var r = await cmd.ExecuteReaderAsync(tok);
+            await using var r = await cmd.ExecuteReaderAsync([], cancellationToken: tok);
             while (await r.ReadAsync(tok))
                 list.Add((JsonNode)PlatformShared.ReadAccountView(r));
             return list;
@@ -974,30 +933,29 @@ public static partial class PlatformAuthAccountsEndpoints
             var now = DateTimeOffset.UtcNow;
             if (partnerId is { } pid)
             {
-                await using var chkPartner = new NpgsqlCommand("select exists (select 1 from platform_partner where id = $1)", conn, tx);
-                chkPartner.Parameters.AddWithValue(pid);
-                if (!(bool)(await chkPartner.ExecuteScalarAsync(tok) ?? false))
+                var chkPartner = conn.Sql("select exists (select 1 from platform_partner where id = $1)", tx);
+                if (!(bool)(await chkPartner.ExecuteScalarAsync([pid], tok) ?? false))
                     throw ProblemException.Invalid("partnerId", "Parceiro não encontrado.");
             }
 
-            await using var chkEmail = new NpgsqlCommand("select exists (select 1 from platform_account where lower(email) = $1)", conn, tx);
-            chkEmail.Parameters.AddWithValue(email);
-            if ((bool)(await chkEmail.ExecuteScalarAsync(tok) ?? false))
+            var chkEmail = conn.Sql("select exists (select 1 from platform_account where lower(email) = $1)", tx);
+            if ((bool)(await chkEmail.ExecuteScalarAsync([email], tok) ?? false))
                 throw ProblemException.Conflict("email_already_registered", "E-mail já cadastrado.");
 
-            await using var ins = new NpgsqlCommand("""
+            var ins = conn.Sql("""
                 insert into platform_account (id, email, name, password_hash, role, partner_id, status, created_at, created_by)
                 values ($1, $2, $3, $4, $5, $6, 'active', $7, $8)
-                """, conn, tx);
-            ins.Parameters.AddWithValue(accountId);
-            ins.Parameters.AddWithValue(email);
-            ins.Parameters.AddWithValue(name);
-            ins.Parameters.AddWithValue(passwordHash);
-            ins.Parameters.AddWithValue(role);
-            ins.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)partnerId ?? DBNull.Value });
-            ins.Parameters.AddWithValue(now);
-            ins.Parameters.AddWithValue(caller.AccountId);
-            await ins.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await ins.ExecuteAsync([
+                accountId,
+                email,
+                name,
+                passwordHash,
+                role,
+                PgSql.Typed(NpgsqlDbType.Uuid, partnerId),
+                now,
+                caller.AccountId
+            ], tok);
 
             var auditData = new JsonObject
             {
@@ -1027,18 +985,15 @@ public static partial class PlatformAuthAccountsEndpoints
         var updated = await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 update platform_account
                 set name = $1, updated_at = $2
                 where id = $3
                 returning id, email, name, role, status, partner_id, totp_enabled_at, last_login_at, created_at
-                """, conn, tx);
-            cmd.Parameters.AddWithValue(trimmed);
-            cmd.Parameters.AddWithValue(now);
-            cmd.Parameters.AddWithValue(id);
+                """, tx);
 
             JsonObject? view = null;
-            await using (var r = await cmd.ExecuteReaderAsync(tok))
+            await using (var r = await cmd.ExecuteReaderAsync([trimmed, now, id], cancellationToken: tok))
             {
                 if (await r.ReadAsync(tok))
                     view = PlatformShared.ReadAccountView(r);
@@ -1059,13 +1014,10 @@ public static partial class PlatformAuthAccountsEndpoints
         var updated = await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var sel = new NpgsqlCommand(
-                "select role, status from platform_account where id = $1 for update",
-                conn, tx);
-            sel.Parameters.AddWithValue(id);
+            var sel = conn.Sql("select role, status from platform_account where id = $1 for update", tx);
 
             string role, status;
-            await using (var r = await sel.ExecuteReaderAsync(tok))
+            await using (var r = await sel.ExecuteReaderAsync([id], cancellationToken: tok))
             {
                 if (!await r.ReadAsync(tok))
                     throw ProblemException.NotFound("Conta de plataforma não encontrada.");
@@ -1078,25 +1030,20 @@ public static partial class PlatformAuthAccountsEndpoints
 
             if (role == PlatformShared.OperatorRole && status == "active")
             {
-                await using var chkOther = new NpgsqlCommand(
-                    "select exists (select 1 from platform_account where role = 'operator' and status = 'active' and id <> $1)",
-                    conn, tx);
-                chkOther.Parameters.AddWithValue(id);
-                if (!(bool)(await chkOther.ExecuteScalarAsync(tok) ?? false))
+                var chkOther = conn.Sql("select exists (select 1 from platform_account where role = 'operator' and status = 'active' and id <> $1)", tx);
+                if (!(bool)(await chkOther.ExecuteScalarAsync([id], tok) ?? false))
                     throw ProblemException.Conflict("last_operator", "A plataforma precisa de ao menos um operador ativo.");
             }
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update platform_account
                 set status = 'blocked', updated_at = $1
                 where id = $2
                 returning id, email, name, role, status, partner_id, totp_enabled_at, last_login_at, created_at
-                """, conn, tx);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(id);
+                """, tx);
 
             JsonObject view;
-            await using (var r = await upd.ExecuteReaderAsync(tok))
+            await using (var r = await upd.ExecuteReaderAsync([now, id], cancellationToken: tok))
             {
                 await r.ReadAsync(tok);
                 view = PlatformShared.ReadAccountView(r);
@@ -1116,17 +1063,15 @@ public static partial class PlatformAuthAccountsEndpoints
         var updated = await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update platform_account
                 set status = 'active', failed_login_count = 0, locked_until = null, updated_at = $1
                 where id = $2
                 returning id, email, name, role, status, partner_id, totp_enabled_at, last_login_at, created_at
-                """, conn, tx);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(id);
+                """, tx);
 
             JsonObject? view = null;
-            await using (var r = await upd.ExecuteReaderAsync(tok))
+            await using (var r = await upd.ExecuteReaderAsync([now, id], cancellationToken: tok))
             {
                 if (await r.ReadAsync(tok))
                     view = PlatformShared.ReadAccountView(r);
@@ -1186,19 +1131,20 @@ public static partial class PlatformAuthAccountsEndpoints
         var refreshExpires = now + PlatformShared.RefreshTtl;
         var accessExpires = now.AddSeconds(settings.AccessTokenTtlSeconds);
 
-        await using var ins = new NpgsqlCommand("""
+        var ins = conn.Sql("""
             insert into platform_session (id, account_id, family_id, token_hash, expires_at, user_agent, ip, created_at)
             values ($1, $2, $3, $4, $5, $6, $7, $8)
-            """, conn, tx);
-        ins.Parameters.AddWithValue(Guid.CreateVersion7());
-        ins.Parameters.AddWithValue(accountId);
-        ins.Parameters.AddWithValue(familyId);
-        ins.Parameters.AddWithValue(tokenHash);
-        ins.Parameters.AddWithValue(refreshExpires);
-        ins.Parameters.AddWithValue((object?)userAgent ?? DBNull.Value);
-        ins.Parameters.AddWithValue((object?)ip ?? DBNull.Value);
-        ins.Parameters.AddWithValue(now);
-        await ins.ExecuteNonQueryAsync(ct);
+            """, tx);
+        await ins.ExecuteAsync([
+            Guid.CreateVersion7(),
+            accountId,
+            familyId,
+            tokenHash,
+            refreshExpires,
+            userAgent,
+            ip,
+            now
+        ], ct);
 
         var accessToken = jwt.Issue(
             userId: accountId,

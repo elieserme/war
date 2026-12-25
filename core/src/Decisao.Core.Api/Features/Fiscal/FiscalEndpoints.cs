@@ -7,7 +7,6 @@ using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
 using Decisao.Core.Api.Infrastructure.Serialization;
 using Decisao.Core.Api.Infrastructure.Storage;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Fiscal;
 
@@ -88,7 +87,7 @@ public static partial class FiscalEndpoints
             ct);
 
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var cmd = tx.CreateCommand("""
+        await tx.Sql("""
             insert into fiscal_settings (
                 company_uuid, certificate_subject, certificate_cnpj, certificate_issuer, certificate_serial,
                 certificate_thumbprint, certificate_valid_from, certificate_valid_until, certificate_uploaded_at,
@@ -105,18 +104,18 @@ public static partial class FiscalEndpoints
                 certificate_uploaded_at = excluded.certificate_uploaded_at,
                 updated_at = excluded.updated_at,
                 updated_by = excluded.updated_by
-            """);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue((object?)summary.Subject ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)summary.Cnpj ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)summary.Issuer ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)summary.Serial ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)summary.Thumbprint ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(DateTimeOffset.Parse(summary.ValidFrom!, CultureInfo.InvariantCulture));
-        cmd.Parameters.AddWithValue(DateTimeOffset.Parse(summary.ValidUntil!, CultureInfo.InvariantCulture));
-        cmd.Parameters.AddWithValue(tx.Now);
-        cmd.Parameters.AddWithValue(caller.UserId);
-        await cmd.ExecuteNonQueryAsync(ct);
+            """).ExecuteAsync([
+            caller.CompanyId,
+            summary.Subject,
+            summary.Cnpj,
+            summary.Issuer,
+            summary.Serial,
+            summary.Thumbprint,
+            DateTimeOffset.Parse(summary.ValidFrom!, CultureInfo.InvariantCulture),
+            DateTimeOffset.Parse(summary.ValidUntil!, CultureInfo.InvariantCulture),
+            tx.Now,
+            caller.UserId
+        ], ct);
         await tx.CommitAsync(ct);
 
         return Results.Ok(summary);
@@ -126,18 +125,14 @@ public static partial class FiscalEndpoints
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "fiscal.manage", ct);
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var cmd = tx.CreateCommand("""
+        await tx.Sql("""
             update fiscal_settings
             set certificate_subject = null, certificate_cnpj = null, certificate_issuer = null,
                 certificate_serial = null, certificate_thumbprint = null, certificate_valid_from = null,
                 certificate_valid_until = null, certificate_uploaded_at = null,
                 updated_at = $1, updated_by = $2
-            where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3)
-            """);
-        cmd.Parameters.AddWithValue(tx.Now);
-        cmd.Parameters.AddWithValue(caller.UserId);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        await cmd.ExecuteNonQueryAsync(ct);
+            where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $3 and deleted_at is null)
+            """).ExecuteAsync([tx.Now, caller.UserId, caller.CompanyId], ct);
         await tx.CommitAsync(ct);
         await storage.DeleteAsync(CertificateStorageKey(caller.CompanyId), ct);
         return Results.NoContent();

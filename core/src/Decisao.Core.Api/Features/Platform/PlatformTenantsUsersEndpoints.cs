@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text.Json.Nodes;
 using Decisao.Core.Api.Infrastructure.Configuration;
 using Decisao.Core.Api.Infrastructure.Data;
@@ -93,30 +94,21 @@ public static class PlatformTenantsUsersEndpoints
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var sel = new NpgsqlCommand("select status from company where id = $1 for update", conn, tx);
-            sel.Parameters.AddWithValue(id);
-            var status = await sel.ExecuteScalarAsync(tok) as string;
+            var sel = conn.Sql("select status from company where id = $1 for update", tx);
+            var status = await sel.ExecuteScalarAsync([id], tok) as string;
             if (status is null)
                 throw ProblemException.NotFound("Empresa não encontrada.");
             if (status == "cancelled")
                 throw ProblemException.Conflict("company_cancelled", "A empresa foi cancelada.");
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update company
                 set status = 'suspended', blocked_at = $1, blocked_reason = $2, updated_at = $1
                 where id = $3
-                """, conn, tx);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(trimmed);
-            upd.Parameters.AddWithValue(id);
-            await upd.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await upd.ExecuteAsync([now, trimmed, id], tok);
 
-            await using var rev = new NpgsqlCommand(
-                "update refresh_token set revoked_at = $1 where company_id = $2 and revoked_at is null",
-                conn, tx);
-            rev.Parameters.AddWithValue(now);
-            rev.Parameters.AddWithValue(id);
-            await rev.ExecuteNonQueryAsync(tok);
+            await conn.Sql("update refresh_token set revoked_at = $1 where company_id = $2 and revoked_at is null", tx).ExecuteAsync([now, id], tok);
 
             var data = new JsonObject { ["reason"] = trimmed };
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "company.blocked", "company", id, data, now, tok);
@@ -137,22 +129,19 @@ public static class PlatformTenantsUsersEndpoints
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var sel = new NpgsqlCommand("select status from company where id = $1 for update", conn, tx);
-            sel.Parameters.AddWithValue(id);
-            var status = await sel.ExecuteScalarAsync(tok) as string;
+            var sel = conn.Sql("select status from company where id = $1 for update", tx);
+            var status = await sel.ExecuteScalarAsync([id], tok) as string;
             if (status is null)
                 throw ProblemException.NotFound("Empresa não encontrada.");
             if (status == "cancelled")
                 throw ProblemException.Conflict("company_cancelled", "A empresa foi cancelada.");
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update company
                 set status = 'active', blocked_at = null, blocked_reason = null, updated_at = $1
                 where id = $2
-                """, conn, tx);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(id);
-            await upd.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await upd.ExecuteAsync([now, id], tok);
 
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "company.unblocked", "company", id, null, now, tok);
             return true;
@@ -187,17 +176,11 @@ public static class PlatformTenantsUsersEndpoints
             var now = DateTimeOffset.UtcNow;
             await LockSubscriptionOrNotFoundAsync(conn, tx, id, tok);
 
-            await using var ins = new NpgsqlCommand("""
+            var ins = conn.Sql("""
                 insert into company_credit (id, company_id, amount, reason, account_id, created_at)
                 values ($1, $2, $3, $4, $5, $6)
-                """, conn, tx);
-            ins.Parameters.AddWithValue(Guid.CreateVersion7());
-            ins.Parameters.AddWithValue(id);
-            ins.Parameters.AddWithValue(amount!.Value);
-            ins.Parameters.AddWithValue(trimmedReason);
-            ins.Parameters.AddWithValue(caller.AccountId);
-            ins.Parameters.AddWithValue(now);
-            await ins.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await ins.ExecuteAsync([Guid.CreateVersion7(), id, amount!.Value, trimmedReason, caller.AccountId, now], tok);
 
             await PlatformBillingLogic.RepriceOpenInvoicesAndSettleAsync(conn, tx, settings, id, now, tok);
 
@@ -227,13 +210,10 @@ public static class PlatformTenantsUsersEndpoints
 
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
-            await using var sel = new NpgsqlCommand(
-                "select partner_id from subscription where tenant_id = public.core_tenant($1) for update",
-                conn, tx);
-            sel.Parameters.AddWithValue(id);
+            var sel = conn.Sql("select partner_id from subscription where tenant_id = (select tenant_id from public.company where id = $1 and deleted_at is null) for update", tx);
 
             Guid? existingPartnerId;
-            await using (var r = await sel.ExecuteReaderAsync(tok))
+            await using (var r = await sel.ExecuteReaderAsync([id], cancellationToken: tok))
             {
                 if (!await r.ReadAsync(tok))
                     throw ProblemException.NotFound("Assinatura da empresa não encontrada.");
@@ -242,27 +222,25 @@ public static class PlatformTenantsUsersEndpoints
 
             if (partnerId is { } wanted)
             {
-                await using var chk = new NpgsqlCommand(
-                    "select exists (select 1 from platform_partner where id = $1 and status = 'active')",
-                    conn, tx);
-                chk.Parameters.AddWithValue(wanted);
-                if (!(bool)(await chk.ExecuteScalarAsync(tok) ?? false))
+                var chk = conn.Sql("select exists (select 1 from platform_partner where id = $1 and status = 'active')", tx);
+                if (!(bool)(await chk.ExecuteScalarAsync([wanted], tok) ?? false))
                     throw ProblemException.Invalid("partnerId", "Parceiro não encontrado ou inativo.");
             }
 
             if (existingPartnerId != partnerId)
             {
                 var now = DateTimeOffset.UtcNow;
-                await using var upd = new NpgsqlCommand("""
+                var upd = conn.Sql("""
                     update subscription
                     set partner_id = $1, partner_since = $2, updated_at = $3
-                    where tenant_id = public.core_tenant($4)
-                    """, conn, tx);
-                upd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)partnerId ?? DBNull.Value });
-                upd.Parameters.AddWithValue(partnerId.HasValue ? (object)now : DBNull.Value);
-                upd.Parameters.AddWithValue(now);
-                upd.Parameters.AddWithValue(id);
-                await upd.ExecuteNonQueryAsync(tok);
+                    where tenant_id = (select tenant_id from public.company where id = $4 and deleted_at is null)
+                    """, tx);
+                await upd.ExecuteAsync([
+                    PgSql.Typed(NpgsqlDbType.Uuid, partnerId),
+                    partnerId.HasValue ? (object)now : DBNull.Value,
+                    now,
+                    id
+                ], tok);
 
                 var data = new JsonObject
                 {
@@ -309,16 +287,12 @@ public static class PlatformTenantsUsersEndpoints
             decimal? newPercent = off ? null : percent;
             DateTimeOffset? newUntil = !off && months.HasValue ? now.AddMonths(months.Value) : null;
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update subscription
                 set discount_percent = $1, discount_until = $2, updated_at = $3
-                where tenant_id = public.core_tenant($4)
-                """, conn, tx);
-            upd.Parameters.AddWithValue((object?)newPercent ?? DBNull.Value);
-            upd.Parameters.AddWithValue((object?)newUntil ?? DBNull.Value);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(id);
-            await upd.ExecuteNonQueryAsync(tok);
+                where tenant_id = (select tenant_id from public.company where id = $4 and deleted_at is null)
+                """, tx);
+            await upd.ExecuteAsync([newPercent, newUntil, now, id], tok);
 
             await PlatformBillingLogic.RepriceOpenInvoicesAndSettleAsync(conn, tx, settings, id, now, tok);
 
@@ -353,25 +327,20 @@ public static class PlatformTenantsUsersEndpoints
             var now = DateTimeOffset.UtcNow;
             var oldPlanId = await LockSubscriptionOrNotFoundAsync(conn, tx, id, tok);
 
-            await using var oldCodeCmd = new NpgsqlCommand("select code from plan where id = $1", conn, tx);
-            oldCodeCmd.Parameters.AddWithValue(oldPlanId);
-            var oldCode = await oldCodeCmd.ExecuteScalarAsync(tok) as string ?? string.Empty;
+            var oldCodeCmd = conn.Sql("select code from plan where id = $1", tx);
+            var oldCode = await oldCodeCmd.ExecuteScalarAsync([oldPlanId], tok) as string ?? string.Empty;
 
-            await using var newCodeCmd = new NpgsqlCommand("select code from plan where id = $1 and active", conn, tx);
-            newCodeCmd.Parameters.AddWithValue(planId.Value);
-            var newCode = await newCodeCmd.ExecuteScalarAsync(tok) as string;
+            var newCodeCmd = conn.Sql("select code from plan where id = $1 and active", tx);
+            var newCode = await newCodeCmd.ExecuteScalarAsync([planId.Value], tok) as string;
             if (newCode is null)
                 throw ProblemException.InvalidReference("planId");
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update subscription
                 set plan_id = $1, next_plan_id = null, updated_at = $2
-                where tenant_id = public.core_tenant($3)
-                """, conn, tx);
-            upd.Parameters.AddWithValue(planId.Value);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(id);
-            await upd.ExecuteNonQueryAsync(tok);
+                where tenant_id = (select tenant_id from public.company where id = $3 and deleted_at is null)
+                """, tx);
+            await upd.ExecuteAsync([planId.Value, now, id], tok);
 
             await PlatformBillingLogic.RepriceOpenInvoicesAndSettleAsync(conn, tx, settings, id, now, tok);
 
@@ -401,14 +370,11 @@ public static class PlatformTenantsUsersEndpoints
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var sel = new NpgsqlCommand(
-                "select status, period_end from subscription where tenant_id = public.core_tenant($1) for update",
-                conn, tx);
-            sel.Parameters.AddWithValue(id);
+            var sel = conn.Sql("select status, period_end from subscription where tenant_id = (select tenant_id from public.company where id = $1 and deleted_at is null) for update", tx);
 
             string status;
             DateTimeOffset? periodEnd;
-            await using (var r = await sel.ExecuteReaderAsync(tok))
+            await using (var r = await sel.ExecuteReaderAsync([id], cancellationToken: tok))
             {
                 if (!await r.ReadAsync(tok))
                     throw ProblemException.NotFound("Assinatura da empresa não encontrada.");
@@ -421,13 +387,7 @@ public static class PlatformTenantsUsersEndpoints
 
             await PlatformBillingLogic.VoidOpenInvoicesAsync(conn, tx, id, now, tok);
 
-            await using var upd = new NpgsqlCommand(
-                "update subscription set trial_ends_at = $1, updated_at = $2 where tenant_id = public.core_tenant($3)",
-                conn, tx);
-            upd.Parameters.AddWithValue(trialEndsAt.Value);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(id);
-            await upd.ExecuteNonQueryAsync(tok);
+            await conn.Sql("update subscription set trial_ends_at = $1, updated_at = $2 where tenant_id = (select tenant_id from public.company where id = $3 and deleted_at is null)", tx).ExecuteAsync([trialEndsAt.Value, now, id], tok);
 
             await PlatformBillingLogic.SettleSubscriptionAsync(conn, tx, settings, id, now, tok);
 
@@ -463,16 +423,15 @@ public static class PlatformTenantsUsersEndpoints
                 where.Add("u.blocked_at is not null");
 
             var whereSql = where.Count > 0 ? "where " + string.Join(" and ", where) : string.Empty;
-            await using var cnt = new NpgsqlCommand($"select count(*) from custom_user u {whereSql}", conn);
-            foreach (var a in args) cnt.Parameters.AddWithValue(a);
-            var totalCount = (long)(await cnt.ExecuteScalarAsync(tok) ?? 0L);
+            var cnt = conn.Sql($"select count(*) from custom_user u {whereSql}");
+            var totalCount = (long)(await cnt.ExecuteScalarAsync([.. args], tok) ?? 0L);
 
             args.Add(page.Size);
             var lim = args.Count;
             args.Add(page.Offset);
             var off = args.Count;
 
-            await using var cmd = new NpgsqlCommand($"""
+            var cmd = conn.Sql($"""
                 select u.id, u.name, u.email, u.created_at, u.last_login_at, u.blocked_at, u.blocked_reason,
                        (select count(*) from user_company uc where uc.user_id = u.id),
                        u.totp_enabled_at is not null,
@@ -481,11 +440,10 @@ public static class PlatformTenantsUsersEndpoints
                 {whereSql}
                 order by u.created_at is null, u.created_at desc, u.id
                 limit ${lim} offset ${off}
-                """, conn);
-            foreach (var a in args) cmd.Parameters.AddWithValue(a);
+                """);
 
             var list = new List<(Guid Id, JsonObject View)>();
-            await using (var r = await cmd.ExecuteReaderAsync(tok))
+            await using (var r = await cmd.ExecuteReaderAsync([.. args], cancellationToken: tok))
             {
                 while (await r.ReadAsync(tok))
                 {
@@ -530,15 +488,12 @@ public static class PlatformTenantsUsersEndpoints
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update custom_user
                 set blocked_at = $1, blocked_reason = $2, updated_at = $1
                 where id = $3
-                """, conn, tx);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(trimmed);
-            upd.Parameters.AddWithValue(id);
-            if (await upd.ExecuteNonQueryAsync(tok) == 0)
+                """, tx);
+            if (await upd.ExecuteAsync([now, trimmed, id], tok) == 0)
                 throw ProblemException.NotFound("Usuário não encontrado.");
 
             await RevokeUserRefreshTokensAsync(conn, tx, id, now, tok);
@@ -560,14 +515,12 @@ public static class PlatformTenantsUsersEndpoints
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update custom_user
                 set blocked_at = null, blocked_reason = null, updated_at = $1
                 where id = $2
-                """, conn, tx);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(id);
-            if (await upd.ExecuteNonQueryAsync(tok) == 0)
+                """, tx);
+            if (await upd.ExecuteAsync([now, id], tok) == 0)
                 throw ProblemException.NotFound("Usuário não encontrado.");
 
             await PlatformShared.WriteAuditAsync(conn, tx, caller, "user.unblocked", "user", id.ToString(), null, now, tok);
@@ -588,9 +541,8 @@ public static class PlatformTenantsUsersEndpoints
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var chk = new NpgsqlCommand("select exists (select 1 from custom_user where id = $1)", conn, tx);
-            chk.Parameters.AddWithValue(id);
-            if (!(bool)(await chk.ExecuteScalarAsync(tok) ?? false))
+            var chk = conn.Sql("select exists (select 1 from custom_user where id = $1)", tx);
+            if (!(bool)(await chk.ExecuteScalarAsync([id], tok) ?? false))
                 throw ProblemException.NotFound("Usuário não encontrado.");
 
             await RevokeUserRefreshTokensAsync(conn, tx, id, now, tok);
@@ -620,14 +572,11 @@ public static class PlatformTenantsUsersEndpoints
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var sel = new NpgsqlCommand(
-                "select name, email, totp_enabled_at from custom_user where id = $1 for update",
-                conn, tx);
-            sel.Parameters.AddWithValue(id);
+            var sel = conn.Sql("select name, email, totp_enabled_at from custom_user where id = $1 for update", tx);
 
             string userName, userEmail;
             bool mfaEnabled;
-            await using (var r = await sel.ExecuteReaderAsync(tok))
+            await using (var r = await sel.ExecuteReaderAsync([id], cancellationToken: tok))
             {
                 if (!await r.ReadAsync(tok))
                     throw ProblemException.NotFound("Usuário não encontrado.");
@@ -639,14 +588,12 @@ public static class PlatformTenantsUsersEndpoints
             if (!mfaEnabled)
                 throw ProblemException.Conflict("mfa_disabled", "A verificação em duas etapas não está ativa para este usuário.");
 
-            await using var upd = new NpgsqlCommand("""
+            var upd = conn.Sql("""
                 update custom_user
                 set totp_secret = null, totp_enabled_at = null, totp_last_step = 0, totp_recovery_codes = '{}', updated_at = $1
                 where id = $2
-                """, conn, tx);
-            upd.Parameters.AddWithValue(now);
-            upd.Parameters.AddWithValue(id);
-            await upd.ExecuteNonQueryAsync(tok);
+                """, tx);
+            await upd.ExecuteAsync([now, id], tok);
 
             await RevokeUserRefreshTokensAsync(conn, tx, id, now, tok);
 
@@ -700,14 +647,11 @@ public static class PlatformTenantsUsersEndpoints
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {
             var now = DateTimeOffset.UtcNow;
-            await using var sel = new NpgsqlCommand(
-                "select name, email, social_login_disabled_at from custom_user where id = $1 for update",
-                conn, tx);
-            sel.Parameters.AddWithValue(id);
+            var sel = conn.Sql("select name, email, social_login_disabled_at from custom_user where id = $1 for update", tx);
 
             string userName, userEmail;
             bool isDisabled;
-            await using (var r = await sel.ExecuteReaderAsync(tok))
+            await using (var r = await sel.ExecuteReaderAsync([id], cancellationToken: tok))
             {
                 if (!await r.ReadAsync(tok))
                     throw ProblemException.NotFound("Usuário não encontrado.");
@@ -721,32 +665,26 @@ public static class PlatformTenantsUsersEndpoints
                 if (!isDisabled)
                     throw ProblemException.Conflict("social_login_enabled", "O login com Google e Apple já está ativo para este usuário.");
 
-                await using var upd = new NpgsqlCommand("""
+                var upd = conn.Sql("""
                     update custom_user
                     set social_login_disabled_at = null, social_login_disabled_by = null, updated_at = $1
                     where id = $2
-                    """, conn, tx);
-                upd.Parameters.AddWithValue(now);
-                upd.Parameters.AddWithValue(id);
-                await upd.ExecuteNonQueryAsync(tok);
+                    """, tx);
+                await upd.ExecuteAsync([now, id], tok);
             }
             else
             {
                 if (isDisabled)
                     throw ProblemException.Conflict("social_login_disabled", "O login com Google e Apple deste usuário já está desativado.");
 
-                await using var upd = new NpgsqlCommand("""
+                var upd = conn.Sql("""
                     update custom_user
                     set social_login_disabled_at = $1, social_login_disabled_by = 'platform', updated_at = $1
                     where id = $2
-                    """, conn, tx);
-                upd.Parameters.AddWithValue(now);
-                upd.Parameters.AddWithValue(id);
-                await upd.ExecuteNonQueryAsync(tok);
+                    """, tx);
+                await upd.ExecuteAsync([now, id], tok);
 
-                await using var del = new NpgsqlCommand("delete from user_identity where user_id = $1", conn, tx);
-                del.Parameters.AddWithValue(id);
-                await del.ExecuteNonQueryAsync(tok);
+                await conn.Sql("delete from user_identity where user_id = $1", tx).ExecuteAsync([id], tok);
 
                 await RevokeUserRefreshTokensAsync(conn, tx, id, now, tok);
             }
@@ -791,9 +729,8 @@ public static class PlatformTenantsUsersEndpoints
         string companyId,
         CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("select plan_id from subscription where tenant_id = public.core_tenant($1) for update", conn, tx);
-        cmd.Parameters.AddWithValue(companyId);
-        var result = await cmd.ExecuteScalarAsync(ct);
+        var cmd = conn.Sql("select plan_id from subscription where tenant_id = (select tenant_id from public.company where id = $1 and deleted_at is null) for update", tx);
+        var result = await cmd.ExecuteScalarAsync([companyId], ct);
         if (result is not Guid planId)
             throw ProblemException.NotFound("Assinatura da empresa não encontrada.");
         return planId;
@@ -806,35 +743,29 @@ public static class PlatformTenantsUsersEndpoints
         DateTimeOffset now,
         CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand(
-            "update refresh_token set revoked_at = $1 where user_id = $2 and revoked_at is null",
-            conn, tx);
-        cmd.Parameters.AddWithValue(now);
-        cmd.Parameters.AddWithValue(userId);
-        await cmd.ExecuteNonQueryAsync(ct);
+        await conn.Sql("update refresh_token set revoked_at = $1 where user_id = $2 and revoked_at is null", tx).ExecuteAsync([now, userId], ct);
     }
 
     internal static async Task<JsonObject> LoadCompanyDetailAsync(NpgsqlConnection conn, string id, CancellationToken ct)
     {
         JsonObject? view = null;
-        await using (var cmd = new NpgsqlCommand("""
-            select c.id, c.trade_name, c.legal_name, c.status, c.email,
-                   c.created_at, c.last_access_at, c.blocked_at, c.blocked_reason,
-                   (select count(*) from user_company uc where uc.company_id = c.id and uc.status = 'active'),
-                   (select string_agg(u.email, ', ' order by u.email)
-                    from user_company uc join custom_user u on u.id = uc.user_id
-                    where uc.company_id = c.id and uc.status = 'active' and 'owner' = any(uc.roles)),
-                   p.name, s.status, s.trial_ends_at,
-                   pp.id, pp.name, s.partner_since
-            from company c
-            left join subscription s on s.tenant_id = c.tenant_id
-            left join plan p on p.id = s.plan_id
-            left join platform_partner pp on pp.id = s.partner_id
-            where c.id = $1
-            """, conn))
         {
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = conn.Sql("""
+                select c.id, c.trade_name, c.legal_name, c.status, c.email,
+                       c.created_at, c.last_access_at, c.blocked_at, c.blocked_reason,
+                       (select count(*) from user_company uc where uc.company_id = c.id and uc.status = 'active'),
+                       (select string_agg(u.email, ', ' order by u.email)
+                        from user_company uc join custom_user u on u.id = uc.user_id
+                        where uc.company_id = c.id and uc.status = 'active' and 'owner' = any(uc.roles)),
+                       p.name, s.status, s.trial_ends_at,
+                       pp.id, pp.name, s.partner_since
+                from company c
+                left join subscription s on s.tenant_id = c.tenant_id
+                left join plan p on p.id = s.plan_id
+                left join platform_partner pp on pp.id = s.partner_id
+                where c.id = $1
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([id], cancellationToken: ct);
             if (await r.ReadAsync(ct))
             {
                 var companyId = r.GetString(0);
@@ -871,10 +802,9 @@ public static class PlatformTenantsUsersEndpoints
             throw ProblemException.NotFound("Empresa não encontrada.");
 
         long stores;
-        await using (var sCmd = new NpgsqlCommand("select count(*) from active_store where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and deleted_at is null", conn))
         {
-            sCmd.Parameters.AddWithValue(id);
-            stores = (long)(await sCmd.ExecuteScalarAsync(ct) ?? 0L);
+            var sCmd = conn.Sql("select count(*) from active_store where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and deleted_at is null");
+            stores = (long)(await sCmd.ExecuteScalarAsync([id], ct) ?? 0L);
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -882,15 +812,14 @@ public static class PlatformTenantsUsersEndpoints
         var invoices = await PlatformBillingLogic.LoadCompanyInvoicesAsync(conn, id, 12, ct);
 
         var rawMembers = new List<(bool IsOwner, string Name, JsonObject Obj)>();
-        await using (var mCmd = new NpgsqlCommand("""
-            select u.id, u.name, u.email, uc.status, uc.roles, u.blocked_at, u.last_login_at
-            from user_company uc
-            join custom_user u on u.id = uc.user_id
-            where uc.company_id = $1
-            """, conn))
         {
-            mCmd.Parameters.AddWithValue(id);
-            await using var r = await mCmd.ExecuteReaderAsync(ct);
+            var mCmd = conn.Sql("""
+                select u.id, u.name, u.email, uc.status, uc.roles, u.blocked_at, u.last_login_at
+                from user_company uc
+                join custom_user u on u.id = uc.user_id
+                where uc.company_id = $1
+                """);
+            await using var r = await mCmd.ExecuteReaderAsync([id], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 var roles = r.IsDBNull(4) ? [] : r.GetFieldValue<string[]>(4);
@@ -932,7 +861,7 @@ public static class PlatformTenantsUsersEndpoints
         return view;
     }
 
-    private static JsonObject ReadUserView(NpgsqlDataReader r)
+    private static JsonObject ReadUserView(DbDataReader r)
     {
         var disabledAt = r.IsDBNull(9) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(9);
         return new JsonObject
@@ -960,11 +889,8 @@ public static class PlatformTenantsUsersEndpoints
     {
         var ids = users.Select(u => u.Id).ToArray();
         var map = new Dictionary<Guid, HashSet<string>>();
-        await using var cmd = new NpgsqlCommand(
-            "select user_id, provider from user_identity where user_id = any($1)",
-            conn);
-        cmd.Parameters.AddWithValue(ids);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var cmd = conn.Sql("select user_id, provider from user_identity where user_id = any($1)");
+        await using var r = await cmd.ExecuteReaderAsync([ids], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             var uid = r.GetGuid(0);
@@ -994,17 +920,16 @@ public static class PlatformTenantsUsersEndpoints
     private static async Task<JsonObject> LoadUserDetailAsync(NpgsqlConnection conn, Guid id, CancellationToken ct)
     {
         JsonObject? view = null;
-        await using (var cmd = new NpgsqlCommand("""
-            select u.id, u.name, u.email, u.created_at, u.last_login_at, u.blocked_at, u.blocked_reason,
-                   (select count(*) from user_company uc where uc.user_id = u.id),
-                   u.totp_enabled_at is not null,
-                   u.social_login_disabled_at, u.social_login_disabled_by
-            from custom_user u
-            where u.id = $1
-            """, conn))
         {
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var cmd = conn.Sql("""
+                select u.id, u.name, u.email, u.created_at, u.last_login_at, u.blocked_at, u.blocked_reason,
+                       (select count(*) from user_company uc where uc.user_id = u.id),
+                       u.totp_enabled_at is not null,
+                       u.social_login_disabled_at, u.social_login_disabled_by
+                from custom_user u
+                where u.id = $1
+                """);
+            await using var r = await cmd.ExecuteReaderAsync([id], cancellationToken: ct);
             if (await r.ReadAsync(ct))
                 view = ReadUserView(r);
         }
@@ -1015,28 +940,25 @@ public static class PlatformTenantsUsersEndpoints
         await AttachSocialProvidersAsync(conn, [(id, view)], ct);
 
         long sessions;
-        await using (var sCmd = new NpgsqlCommand("""
-            select count(distinct family_id)
-            from refresh_token
-            where user_id = $1 and revoked_at is null and expires_at > $2
-            """, conn))
         {
-            sCmd.Parameters.AddWithValue(id);
-            sCmd.Parameters.AddWithValue(DateTimeOffset.UtcNow);
-            sessions = (long)(await sCmd.ExecuteScalarAsync(ct) ?? 0L);
+            var sCmd = conn.Sql("""
+                select count(distinct family_id)
+                from refresh_token
+                where user_id = $1 and revoked_at is null and expires_at > $2
+                """);
+            sessions = (long)(await sCmd.ExecuteScalarAsync([id, DateTimeOffset.UtcNow], ct) ?? 0L);
         }
 
         var memberships = new JsonArray();
-        await using (var mCmd = new NpgsqlCommand("""
-            select c.id, c.trade_name, c.status, uc.status, uc.roles
-            from user_company uc
-            join company c on c.id = uc.company_id
-            where uc.user_id = $1
-            order by c.trade_name
-            """, conn))
         {
-            mCmd.Parameters.AddWithValue(id);
-            await using var r = await mCmd.ExecuteReaderAsync(ct);
+            var mCmd = conn.Sql("""
+                select c.id, c.trade_name, c.status, uc.status, uc.roles
+                from user_company uc
+                join company c on c.id = uc.company_id
+                where uc.user_id = $1
+                order by c.trade_name
+                """);
+            await using var r = await mCmd.ExecuteReaderAsync([id], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 var rolesArr = new JsonArray();

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
 using Decisao.Core.Api.Infrastructure.Serialization;
@@ -18,16 +19,14 @@ internal static class CompanyFiscalContract
     internal static async Task<JsonObject> ViewAsync(NpgsqlConnection conn, CallerContext caller,
         FiscalSettingsResponse settings, bool available, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select c.tax_regime, c.email, c.street, c.number, c.district, c.zip_code, c.city_ibge_code,
                 c.state_registration, c.municipal_registration, f.nfse_city_environments, f.nfse_city_credentials,
                 f.nfse_prefecture_sealed is not null, f.acbr_synced_at
             from company c left join fiscal_settings f on f.tenant_id = c.tenant_id and f.company_uuid = c.company_uuid
             where c.tenant_id = $1 and c.company_uuid = $2 and c.deleted_at is null
-            """, conn);
-        cmd.Parameters.AddWithValue(caller.TenantId);
-        cmd.Parameters.AddWithValue(caller.CompanyUuid);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+            """);
+        await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid], cancellationToken: ct);
         if (!await r.ReadAsync(ct)) throw ProblemException.NotFound();
         var result = Flat(settings);
         foreach (var group in Groups)

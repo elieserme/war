@@ -1,7 +1,6 @@
 using System.Text.Json.Nodes;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Platform;
 
@@ -28,15 +27,14 @@ public static partial class PlatformAuthAccountsEndpoints
             {
                 if (!Guid.TryParse(after, out lastId))
                     throw ProblemException.Invalid("after", "Cursor inválido.");
-                await using var cursor = new NpgsqlCommand("""
+                var cursor = conn.Sql("""
                     select created_at from platform_audit where id = $1 and target_type = 'account'
-                    """, conn);
-                cursor.Parameters.AddWithValue(lastId);
-                if (await cursor.ExecuteScalarAsync(token) is not DateTime time)
+                    """);
+                if (await cursor.ExecuteScalarAsync([lastId], token) is not DateTime time)
                     throw ProblemException.Invalid("after", "Cursor inválido.");
                 lastTime = new DateTimeOffset(time);
             }
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select l.id, l.created_at, l.action, target.email, actor.email, l.data->>'reason'
                 from platform_audit l
                 join platform_account target on target.id::text = l.target_id
@@ -46,16 +44,10 @@ public static partial class PlatformAuthAccountsEndpoints
                   and ($3 = '' or l.action = $3)
                   and (l.created_at, l.id) < ($4, $5)
                 order by l.created_at desc, l.id desc limit $6
-                """, conn);
-            cmd.Parameters.AddWithValue(actor);
-            cmd.Parameters.AddWithValue(account);
-            cmd.Parameters.AddWithValue(action);
-            cmd.Parameters.AddWithValue(lastTime);
-            cmd.Parameters.AddWithValue(lastId);
-            cmd.Parameters.AddWithValue(size + 1);
+                """);
             var items = new JsonArray();
             string? next = null;
-            await using var reader = await cmd.ExecuteReaderAsync(token);
+            await using var reader = await cmd.ExecuteReaderAsync([actor, account, action, lastTime, lastId, size + 1], cancellationToken: token);
             while (await reader.ReadAsync(token))
             {
                 if (items.Count == size)

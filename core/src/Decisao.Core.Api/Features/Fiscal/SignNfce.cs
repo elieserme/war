@@ -19,16 +19,11 @@ internal static partial class SignNfce
     // Creation and signing share the same operation ID namespace, including concurrent offline synchronizations.
     internal static async Task LockOperationAsync(DbWriteTx tx, CallerContext caller, Guid id, bool signing, CancellationToken ct)
     {
-        await using var mutex = tx.CreateCommand("select pg_advisory_xact_lock(hashtextextended($1, 65))");
-        mutex.Parameters.AddWithValue($"{caller.TenantId}/{caller.CompanyUuid}/{id}");
-        await mutex.ExecuteNonQueryAsync(ct);
-        await using var check = tx.CreateCommand(signing
+        await tx.Sql("select pg_advisory_xact_lock(hashtextextended($1, 65))").ExecuteAsync([$"{caller.TenantId}/{caller.CompanyUuid}/{id}"], ct);
+        var check = tx.Sql(signing
             ? "select 1 from nfce_contingency where tenant_id = $1 and company_uuid = $2 and id = $3 and deleted_at is null"
             : "select 1 from nfce_signature where tenant_id = $1 and company_uuid = $2 and id = $3 and deleted_at is null");
-        check.Parameters.AddWithValue(caller.TenantId);
-        check.Parameters.AddWithValue(caller.CompanyUuid);
-        check.Parameters.AddWithValue(id);
-        if (await check.ExecuteScalarAsync(ct) != null) throw Conflict();
+        if (await check.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, id], ct) != null) throw Conflict();
     }
 
     internal static async Task<IResult> SignAsync(Guid storeId, Guid id, SignEvent input, HttpContext ctx,
@@ -45,16 +40,12 @@ internal static partial class SignNfce
         var source = await LoadAsync(tx, caller, storeId, id, ct);
         var document = source.Document;
 
-        await using var prior = tx.CreateCommand("""
+        var prior = tx.Sql("""
             select id, document_id, created_by, request_hash, digest, store_id from nfce_signature
             where tenant_id = $1 and company_uuid = $2 and (id = $3 or document_id = $4)
               and deleted_at is null order by (id = $3) desc limit 1
             """);
-        prior.Parameters.AddWithValue(caller.TenantId);
-        prior.Parameters.AddWithValue(caller.CompanyUuid);
-        prior.Parameters.AddWithValue(input.Id);
-        prior.Parameters.AddWithValue(id);
-        await using (var r = await prior.ExecuteReaderAsync(ct))
+        await using (var r = await prior.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, input.Id, id], cancellationToken: ct))
         {
             if (await r.ReadAsync(ct))
             {
@@ -70,24 +61,21 @@ internal static partial class SignNfce
             throw ProblemException.Conflict("reservation_review_required",
                 "Reserva restaurada. Confira a chave e recupere o XML original antes de prosseguir.");
 
-        await using var sale = tx.CreateCommand("""
+        var sale = tx.Sql("""
             select 1 from sales_order where tenant_id = $1 and company_uuid = $2 and store_id = $3
               and id = $4 and status = 'completed' and deleted_at is null for share
             """);
-        EstablishmentProfile.BindStore(sale, caller, storeId);
-        sale.Parameters.AddWithValue(document.SaleId);
-        if (await sale.ExecuteScalarAsync(ct) == null)
+        if (await sale.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, storeId, document.SaleId], ct) == null)
             throw ProblemException.Conflict("source_changed", "A venda não está mais concluída.");
 
-        await using var certificate = tx.CreateCommand("""
+        var certificate = tx.Sql("""
             select fingerprint, body from store_certificate
             where tenant_id = $1 and company_uuid = $2 and id = $3 and deleted_at is null
               and valid_from <= now() and valid_until > now() for share
             """);
-        EstablishmentProfile.BindStore(certificate, caller, storeId);
         string fingerprint;
         byte[] bundle;
-        await using (var r = await certificate.ExecuteReaderAsync(ct))
+        await using (var r = await certificate.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId], cancellationToken: ct))
         {
             if (!await r.ReadAsync(ct)) throw ProblemException.Conflict("certificate_missing", "Confira o A1 vigente da loja.");
             fingerprint = r.GetString(0);
@@ -98,22 +86,22 @@ internal static partial class SignNfce
         var signed = await SignSnapshotAsync(job, source, worker, settings, ct);
         document = document with { Digest = signed.Digest };
 
-        await using var insert = tx.CreateCommand("""
+        await tx.Sql("""
             insert into nfce_signature
                 (tenant_id,company_uuid,store_id,id,document_id,created_by,created_at,request_hash,fingerprint,digest,body,sync_generation)
             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-            """);
-        EstablishmentProfile.BindStore(insert, caller, storeId);
-        insert.Parameters.AddWithValue(input.Id);
-        insert.Parameters.AddWithValue(id);
-        insert.Parameters.AddWithValue(caller.UserId);
-        insert.Parameters.AddWithValue(tx.Now);
-        insert.Parameters.AddWithValue(hash);
-        insert.Parameters.AddWithValue(fingerprint);
-        insert.Parameters.AddWithValue(signed.Digest!);
-        insert.Parameters.AddWithValue(signed.Body!);
-        insert.Parameters.AddWithValue(settings.SyncGeneration);
-        await insert.ExecuteNonQueryAsync(ct);
+            """).ExecuteAsync([
+            caller.TenantId, caller.CompanyUuid, storeId,
+            input.Id,
+            id,
+            caller.UserId,
+            tx.Now,
+            hash,
+            fingerprint,
+            signed.Digest!,
+            signed.Body!,
+            settings.SyncGeneration
+        ], ct);
         await tx.AuditAsync("NfceSignature", input.Id, AuditRevType.Create,
             JsonSerializer.Serialize(document, AppJsonContext.Default.SimulationDocument), ct);
         await tx.CommitAsync(ct);
@@ -122,7 +110,7 @@ internal static partial class SignNfce
 
     private static async Task<Source> LoadAsync(DbWriteTx tx, CallerContext caller, Guid storeId, Guid id, CancellationToken ct)
     {
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             select c.sale_id, c.issued_at, c.series_id, f.series, c.number, c.body, c.request_hash,
                    i.cnpj, c.terminal_id is not null, c.sync_generation
             from nfce_contingency c
@@ -135,9 +123,7 @@ internal static partial class SignNfce
               and c.deleted_at is null and i.deleted_at is null and s.deleted_at is null
             for update of c for share of s,i
             """);
-        EstablishmentProfile.BindStore(cmd, caller, storeId);
-        cmd.Parameters.AddWithValue(id);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId, id], cancellationToken: ct);
         if (!await r.ReadAsync(ct)) throw ProblemException.NotFound();
         var document = new SimulationDocument(id, "65", r.GetGuid(0), "validated", 2, null, null,
             r.GetFieldValue<DateTimeOffset>(1), true, r.GetGuid(2), r.GetInt32(3), r.GetInt32(4));

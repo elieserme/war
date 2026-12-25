@@ -24,7 +24,7 @@ public static partial class FiscalEndpoints
     private static async Task<FiscalSettingsResponse> LoadSettingsAsync(NpgsqlConnection conn,
         NpgsqlTransaction? tx, CallerContext caller, CancellationToken token)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select nfe_enabled, nfe_environment, nfe_series, nfe_next_number_homologacao, nfe_next_number_producao,
                    nfe_operation_nature, nfe_cfop_internal, nfe_cfop_interstate, nfe_additional_info,
                    nfce_enabled, nfce_environment, nfce_series, nfce_next_number_homologacao, nfce_next_number_producao,
@@ -34,11 +34,11 @@ public static partial class FiscalEndpoints
                    certificate_subject, certificate_cnpj, certificate_issuer, certificate_serial,
                    certificate_thumbprint, certificate_valid_from, certificate_valid_until, certificate_uploaded_at
             from fiscal_settings
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1)
-            """, conn, tx);
-        cmd.Parameters.AddWithValue(caller.CompanyId);
+            where tenant_id = $1 and company_uuid = $2
+              and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null)
+            """, tx);
 
-        await using var r = await cmd.ExecuteReaderAsync(token);
+        await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid], cancellationToken: token);
         if (!await r.ReadAsync(token))
             return DefaultSettingsResponse();
 
@@ -74,12 +74,10 @@ public static partial class FiscalEndpoints
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "fiscal.manage", ct);
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var mutex = tx.CreateCommand("""
+        var mutex = tx.Sql("""
             select id from company where tenant_id = $1 and company_uuid = $2 and deleted_at is null for update
             """);
-        mutex.Parameters.AddWithValue(caller.TenantId);
-        mutex.Parameters.AddWithValue(caller.CompanyUuid);
-        if (await mutex.ExecuteScalarAsync(ct) is null) throw ProblemException.NotFound();
+        if (await mutex.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid], ct) is null) throw ProblemException.NotFound();
         var current = await LoadSettingsAsync(tx.Connection, tx.Transaction, caller, ct);
         var (req, clearCsc) = CompanyFiscalContract.Parse(body, current);
         ValidateEnvironment("nfeEnvironment", req.NfeEnvironment);
@@ -91,7 +89,7 @@ public static partial class FiscalEndpoints
 
         var sealedCsc = string.IsNullOrWhiteSpace(req.NfceCsc) ? null : sealer.SealString(req.NfceCsc.Trim());
 
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             insert into fiscal_settings (
                 company_uuid, nfe_enabled, nfe_environment, nfe_series, nfe_next_number_homologacao, nfe_next_number_producao,
                 nfe_operation_nature, nfe_cfop_internal, nfe_cfop_interstate, nfe_additional_info,
@@ -125,37 +123,38 @@ public static partial class FiscalEndpoints
                 nfse_special_regime = excluded.nfse_special_regime,
                 updated_at = excluded.updated_at,
                 updated_by = excluded.updated_by
-            where fiscal_settings.tenant_id = public.core_tenant($1)
+            where fiscal_settings.tenant_id = (select tenant_id from public.company where id = $1 and deleted_at is null)
             """);
 
-        cmd.Parameters.AddWithValue(caller.CompanyId);
-        cmd.Parameters.AddWithValue(req.NfeEnabled);
-        cmd.Parameters.AddWithValue(req.NfeEnvironment);
-        cmd.Parameters.AddWithValue(req.NfeSeries);
-        cmd.Parameters.AddWithValue(req.NfeNextNumberHomologacao);
-        cmd.Parameters.AddWithValue(req.NfeNextNumberProducao);
-        cmd.Parameters.AddWithValue(req.NfeOperationNature.Trim());
-        cmd.Parameters.AddWithValue(req.NfeCfopInternal.Trim());
-        cmd.Parameters.AddWithValue(req.NfeCfopInterstate.Trim());
-        cmd.Parameters.AddWithValue((object?)req.NfeAdditionalInfo ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(req.NfceEnabled);
-        cmd.Parameters.AddWithValue(req.NfceEnvironment);
-        cmd.Parameters.AddWithValue(req.NfceSeries);
-        cmd.Parameters.AddWithValue(req.NfceNextNumberHomologacao);
-        cmd.Parameters.AddWithValue(req.NfceNextNumberProducao);
-        cmd.Parameters.AddWithValue(req.NfceCscId.HasValue ? (object)req.NfceCscId.Value : DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)sealedCsc ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(req.NfseEnabled);
-        cmd.Parameters.AddWithValue(req.NfseEnvironment);
-        cmd.Parameters.AddWithValue((object?)req.NfseNationalCode ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)req.NfseMunicipalCode ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(req.NfseIssRate.HasValue ? (object)req.NfseIssRate.Value : DBNull.Value);
-        cmd.Parameters.AddWithValue(req.NfseSpecialRegime);
-        cmd.Parameters.AddWithValue(tx.Now);
-        cmd.Parameters.AddWithValue(caller.UserId);
-        cmd.Parameters.AddWithValue(clearCsc);
 
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteAsync([
+            caller.CompanyId,
+            req.NfeEnabled,
+            req.NfeEnvironment,
+            req.NfeSeries,
+            req.NfeNextNumberHomologacao,
+            req.NfeNextNumberProducao,
+            req.NfeOperationNature.Trim(),
+            req.NfeCfopInternal.Trim(),
+            req.NfeCfopInterstate.Trim(),
+            req.NfeAdditionalInfo,
+            req.NfceEnabled,
+            req.NfceEnvironment,
+            req.NfceSeries,
+            req.NfceNextNumberHomologacao,
+            req.NfceNextNumberProducao,
+            req.NfceCscId.HasValue ? (object)req.NfceCscId.Value : DBNull.Value,
+            sealedCsc,
+            req.NfseEnabled,
+            req.NfseEnvironment,
+            req.NfseNationalCode,
+            req.NfseMunicipalCode,
+            req.NfseIssRate.HasValue ? (object)req.NfseIssRate.Value : DBNull.Value,
+            req.NfseSpecialRegime,
+            tx.Now,
+            caller.UserId,
+            clearCsc
+        ], ct);
         await tx.CommitAsync(ct);
 
         return await GetSettingsAsync(ctx, db, config, ct);

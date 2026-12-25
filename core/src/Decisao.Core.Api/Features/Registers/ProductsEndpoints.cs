@@ -6,7 +6,6 @@ using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
 using Decisao.Core.Api.Infrastructure.Storage;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Registers;
 
@@ -44,6 +43,7 @@ public static class ProductsEndpoints
     {
         Entity = "Product",
         Table = "product",
+        RowSecurity = true,
         Permission = "products",
         Fields =
         [
@@ -88,14 +88,14 @@ public static class ProductsEndpoints
         Hooks = new ProductHooks()
     };
 
-    public static void PushSubcategoriesSql(SqlQueryBuilder qb, string tenantId, Guid categoryId)
+    public static void PushSubcategoriesSql(SqlQueryBuilder qb, ITenantContext caller, Guid categoryId)
     {
         qb.Push("(with recursive tree (id) as (select id from active_product_category where tenant_id = ")
-          .BindTenant(tenantId)
+          .BindActiveTenant(caller)
           .Push(" and id = ")
           .Bind(categoryId)
           .Push(" union select c.id from active_product_category c join tree t on c.parent_id = t.id where c.tenant_id = ")
-          .BindTenant(tenantId, "c.")
+          .BindTenant(caller, "c.")
           .Push(") select id from tree)");
     }
 
@@ -133,8 +133,16 @@ public static class ProductsEndpoints
             .WithTags("Products")
             .WithSummary("Remove image from active_product gallery");
 
-        routes.MapCrudResource("/v1/products", ProductSpec, "Products", joinDetailAccess: true);
+        routes.MapCrudResource("/v1/products", ProductSpec, "Products");
     }
+
+    internal static Task<bool> ExistsAsync(DbSession db, CallerContext caller, Guid id, CancellationToken ct) =>
+        db.ReadAsync(caller.CompanyId, (conn, token) =>
+            DbSession.ReadScopedAsync(conn, caller, """
+                select exists (select 1 from active_product where tenant_id = $1 and company_uuid = $2 and id = $3
+                    and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null))
+                """, [caller.TenantId, caller.CompanyUuid, id],
+                static async (reader, ct) => await reader.ReadAsync(ct) && reader.GetBoolean(0), token), ct);
 
     private static async Task<IResult> LookupProductAsync(HttpContext ctx, DbSession db, CancellationToken ct)
     {
@@ -145,17 +153,13 @@ public static class ProductsEndpoints
 
         var record = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand($"""
+            return await DbSession.ReadScopedAsync(conn, caller, $"""
                 select {ProductSpec.SelectColumnList} from active_product
                 where tenant_id = $1 and company_uuid = $2 and deleted_at is null
                   and (barcode = $3 or sku = $4)
                 order by (barcode = $3) desc limit 1
-                """, conn);
-            cmd.Parameters.AddWithValue(caller.TenantId);
-            cmd.Parameters.AddWithValue(caller.CompanyUuid);
-            cmd.Parameters.AddWithValue(code);
-            cmd.Parameters.AddWithValue(code.ToUpperInvariant());
-            return await GenericCrudEngine.ReadSingleAsync(cmd, ProductSpec, token);
+                """, [caller.TenantId, caller.CompanyUuid, code, code.ToUpperInvariant()],
+                async (reader, ct) => await reader.ReadAsync(ct) ? GenericCrudEngine.ReadRecordRow(reader, ProductSpec) : null, token);
         }, ct);
 
         if (record is null) throw ProblemException.NotFound();
@@ -185,13 +189,12 @@ public static class ProductsEndpoints
         else
         {
             qb.Push(" and category_id in ");
-            PushSubcategoriesSql(qb, caller.CompanyId, req.CategoryId!.Value);
+            PushSubcategoriesSql(qb, caller, req.CategoryId!.Value);
         }
         qb.Push(" order by id for update");
 
         List<CrudRecord> list;
-        await using (var cmd = qb.BuildCommand(tx.Connection, tx.Transaction))
-            list = await GenericCrudEngine.ReadRecordsAsync(cmd, ProductSpec, ct);
+        list = await GenericCrudEngine.ReadRecordsAsync(tx.Connection.Sql(qb.Sql, tx.Transaction), [.. qb.Parameters], ProductSpec, ct);
 
         foreach (var product in list)
         {
@@ -215,8 +218,7 @@ public static class ProductsEndpoints
     private static async Task<IResult> UploadMainImageAsync(HttpContext ctx, Guid id, DbSession db, ImageService images, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, ProductSpec.ActionPermission("update"), ct);
-        var exists = await db.ReadAsync(caller.CompanyId, (conn, token) =>
-            GenericCrudEngine.ExistsAsync(conn, null, caller.CompanyId, ProductSpec, id, token), ct);
+        var exists = await ExistsAsync(db, caller, id, ct);
         if (!exists) throw ProblemException.NotFound();
 
         var key = await images.UploadAsync(ctx.Request, caller.CompanyId, "products", id, ct);
@@ -250,15 +252,14 @@ public static class ProductsEndpoints
     private static async Task<IResult> ListGalleryAsync(HttpContext ctx, Guid id, DbSession db, ImageService images, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, ProductSpec.ActionPermission("read"), ct);
-        var list = await LoadGalleryAsync(db, caller.CompanyId, id, images, ct);
+        var list = await LoadGalleryAsync(db, caller, id, images, ct);
         return Results.Ok(list);
     }
 
     private static async Task<IResult> AddGalleryImageAsync(HttpContext ctx, Guid id, DbSession db, ImageService images, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, ProductSpec.ActionPermission("update"), ct);
-        var exists = await db.ReadAsync(caller.CompanyId, (conn, token) =>
-            GenericCrudEngine.ExistsAsync(conn, null, caller.CompanyId, ProductSpec, id, token), ct);
+        var exists = await ExistsAsync(db, caller, id, ct);
         if (!exists) throw ProblemException.NotFound();
 
         var (key, form) = await images.UploadWithFormAsync(ctx.Request, caller.CompanyId, "products", id, ct);
@@ -275,28 +276,24 @@ public static class ProductsEndpoints
         if (!await GenericCrudEngine.ExistsAsync(tx.Connection, tx.Transaction, caller.CompanyId, ProductSpec, id, ct))
             throw ProblemException.NotFound();
 
-        await using (var maxCmd = tx.CreateCommand("select coalesce(max(sort_order) + 1, 0) from active_product_image where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and product_id = $2"))
         {
-            maxCmd.Parameters.AddWithValue(caller.CompanyId);
-            maxCmd.Parameters.AddWithValue(id);
-            sortOrder = Convert.ToInt32(await maxCmd.ExecuteScalarAsync(ct));
+            var maxCmd = tx.Sql("select coalesce(max(sort_order) + 1, 0) from active_product_image where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and product_id = $3");
+            sortOrder = Convert.ToInt32(await maxCmd.ExecuteScalarAsync([caller.TenantId, caller.CompanyUuid, id], ct));
         }
 
-        await using (var ins = tx.CreateCommand("""
+        await tx.Sql("""
             insert into product_image (company_uuid, id, product_id, path, alt_text, sort_order, created_at, created_by, updated_at, updated_by)
             values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $7, $8)
-            """))
-        {
-            ins.Parameters.AddWithValue(caller.CompanyId);
-            ins.Parameters.AddWithValue(imageId);
-            ins.Parameters.AddWithValue(id);
-            ins.Parameters.AddWithValue(key);
-            ins.Parameters.AddWithValue((object?)altText ?? DBNull.Value);
-            ins.Parameters.AddWithValue(sortOrder);
-            ins.Parameters.AddWithValue(tx.Now);
-            ins.Parameters.AddWithValue(caller.UserId);
-            await ins.ExecuteNonQueryAsync(ct);
-        }
+            """).ExecuteAsync([
+            caller.CompanyId,
+            imageId,
+            id,
+            key,
+            altText,
+            sortOrder,
+            tx.Now,
+            caller.UserId
+        ], ct);
 
         await tx.CommitAsync(ct);
 
@@ -313,11 +310,9 @@ public static class ProductsEndpoints
             throw ProblemException.NotFound();
 
         var existingIds = new List<Guid>();
-        await using (var sel = tx.CreateCommand("select id from active_product_image where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and product_id = $2 order by id for update"))
         {
-            sel.Parameters.AddWithValue(caller.CompanyId);
-            sel.Parameters.AddWithValue(id);
-            await using var r = await sel.ExecuteReaderAsync(ct);
+            var sel = tx.Sql("select id from active_product_image where tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and product_id = $3 order by id for update");
+            await using var r = await sel.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, id], cancellationToken: ct);
             while (await r.ReadAsync(ct)) existingIds.Add(r.GetGuid(0));
         }
 
@@ -328,50 +323,40 @@ public static class ProductsEndpoints
 
         for (var i = 0; i < req.ImageIds.Length; i++)
         {
-            await using var upd = tx.CreateCommand("update active_product_image set sort_order = $1, updated_at = $2, updated_by = $3 where tenant_id = public.core_tenant($4) and company_uuid = public.core_company($4) and id = $5");
-            upd.Parameters.AddWithValue(i);
-            upd.Parameters.AddWithValue(tx.Now);
-            upd.Parameters.AddWithValue(caller.UserId);
-            upd.Parameters.AddWithValue(caller.CompanyId);
-            upd.Parameters.AddWithValue(req.ImageIds[i]);
-            await upd.ExecuteNonQueryAsync(ct);
+            await tx.Sql("update active_product_image set sort_order = $1, updated_at = $2, updated_by = $3 where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $4 and deleted_at is null) and id = $5").ExecuteAsync([i, tx.Now, caller.UserId, caller.CompanyId, req.ImageIds[i]], ct);
         }
 
         await tx.CommitAsync(ct);
-        return Results.Ok(await LoadGalleryAsync(db, caller.CompanyId, id, images, ct));
+        return Results.Ok(await LoadGalleryAsync(db, caller, id, images, ct));
     }
 
     private static async Task<IResult> DeleteGalleryImageAsync(HttpContext ctx, Guid id, Guid imageId, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, ProductSpec.ActionPermission("update"), ct);
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var del = tx.CreateCommand("update active_product_image set deleted_at = now(), updated_at = now() where deleted_at is null and tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and product_id = $2 and id = $3");
-        del.Parameters.AddWithValue(caller.CompanyId);
-        del.Parameters.AddWithValue(id);
-        del.Parameters.AddWithValue(imageId);
-        var affected = await del.ExecuteNonQueryAsync(ct);
+        var del = tx.Sql("update active_product_image set deleted_at = now(), updated_at = now() where deleted_at is null and tenant_id = $1 and company_uuid = $2 and exists (select 1 from public.company where tenant_id = $1 and company_uuid = $2 and deleted_at is null) and product_id = $3 and id = $4");
+        var affected = await del.ExecuteAsync([caller.TenantId, caller.CompanyUuid, id, imageId], ct);
         if (affected == 0) throw ProblemException.NotFound();
         await tx.CommitAsync(ct);
         return Results.NoContent();
     }
 
-    private static async Task<ProductImageResponse[]> LoadGalleryAsync(DbSession db, string tenantId, Guid productId, ImageService images, CancellationToken ct)
+    private static async Task<ProductImageResponse[]> LoadGalleryAsync(DbSession db, CallerContext caller, Guid productId, ImageService images, CancellationToken ct)
     {
-        return await db.ReadAsync(tenantId, async (conn, token) =>
+        return await db.ReadInScopeAsync(caller, async (conn, token) =>
         {
-            if (!await GenericCrudEngine.ExistsAsync(conn, null, tenantId, ProductSpec, productId, token))
+            if (!await GenericCrudEngine.ExistsAsync(conn, null, caller.CompanyId, ProductSpec, productId, token))
                 throw ProblemException.NotFound();
 
-            await using var cmd = new NpgsqlCommand("""
+            var cmd = conn.Sql("""
                 select id, product_id, path, alt_text, sort_order
                 from active_product_image
-                where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and product_id = $2
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and product_id = $2
                 order by sort_order, id
-                """, conn);
-            cmd.Parameters.AddWithValue(tenantId);
-            cmd.Parameters.AddWithValue(productId);
+                """);
             var list = new List<ProductImageResponse>();
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            await using var r = await cmd.ExecuteReaderAsync([caller.CompanyId, productId], cancellationToken: token);
             while (await r.ReadAsync(token))
             {
                 var path = r.GetString(2);
@@ -437,13 +422,13 @@ public static class ProductsEndpoints
                 var prevTracking = existing.GetString("tracking") ?? "none";
                 if (prevTracking != tracking)
                 {
-                    await using var cmd = tx.CreateCommand("""
-                        select exists (select 1 from stock_balance where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and product_id = $2 and (quantity <> 0 or reserved_quantity <> 0))
-                            or exists (select 1 from stock_lot_balance where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and product_id = $2 and quantity <> 0)
+                    var cmd = tx.Sql("""
+                        select exists (select 1 from stock_balance where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                          and product_id = $2 and (quantity <> 0 or reserved_quantity <> 0))
+                            or exists (select 1 from stock_lot_balance where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                              and product_id = $2 and quantity <> 0)
                         """);
-                    cmd.Parameters.AddWithValue(tx.TenantId);
-                    cmd.Parameters.AddWithValue(existing.Id!.Value);
-                    if ((bool)(await cmd.ExecuteScalarAsync(ct))!)
+                    if ((bool)(await cmd.ExecuteScalarAsync([tx.TenantId, existing.Id!.Value], ct))!)
                         throw ProblemException.Invalid("tracking", "O rastreamento só muda com o estoque do produto zerado em todos os depósitos.");
                 }
             }
@@ -457,13 +442,10 @@ public static class ProductsEndpoints
 
         public async Task BeforeDeleteAsync(DbWriteTx tx, CallerContext caller, CrudRecord record, CancellationToken ct)
         {
-            await using var cmd = tx.CreateCommand("update active_product_image set deleted_at = now(), updated_at = now() where deleted_at is null and tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and product_id = $2");
-            cmd.Parameters.AddWithValue(tx.TenantId);
-            cmd.Parameters.AddWithValue(record.Id!.Value);
-            await cmd.ExecuteNonQueryAsync(ct);
+            await tx.Sql("update active_product_image set deleted_at = now(), updated_at = now() where deleted_at is null and (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and product_id = $2").ExecuteAsync([tx.TenantId, record.Id!.Value], ct);
         }
 
-        public void Filter(IQueryCollection query, SqlQueryBuilder where, string tenantId)
+        public void Filter(IQueryCollection query, SqlQueryBuilder where, ITenantContext caller)
         {
             var catRaw = query["categoryId"].FirstOrDefault();
             if (!string.IsNullOrWhiteSpace(catRaw))
@@ -471,7 +453,7 @@ public static class ProductsEndpoints
                 if (!Guid.TryParse(catRaw, out var catId))
                     throw ProblemException.BadRequest("Valor inválido no filtro 'categoryId'.");
                 where.Push(" and category_id in ");
-                PushSubcategoriesSql(where, tenantId, catId);
+                PushSubcategoriesSql(where, caller, catId);
             }
 
             if (string.Equals(query["lowStock"].FirstOrDefault(), "true", StringComparison.OrdinalIgnoreCase))

@@ -202,6 +202,27 @@ public sealed class MembershipTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task MembershipProjectionMatchesDetailAfterRoleRemoval()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var seller = await Api.Member(owner, "seller");
+        var id = await Api.MemberId(owner, seller.Email);
+        var sellerId = await Api.RoleId(owner, "seller");
+        var adminId = await Api.RoleId(owner, "admin");
+        foreach (var roles in new[] { new[] { sellerId, adminId }, new[] { sellerId } })
+        {
+            (await Api.Put("/v1/users/" + id, new { roleIds = roles, status = "active" }, owner)).Expect(200);
+            var list = (await Api.Get("/v1/users", owner)).Expect(200).AsArray();
+            var item = list.Single(row => row.S("id") == id)!;
+            var detail = (await Api.Get("/v1/users/" + id, owner)).Expect(200);
+            Assert.Equal(detail.ToJsonString(), item.ToJsonString());
+            Assert.Equal(roles.Order(), detail["roles"].All("id").Order());
+        }
+        var other = await Api.SignUp("Loja B");
+        (await Api.Get("/v1/users/" + id, other)).Expect(404);
+    }
+
+    [Fact]
     public async Task DecimalsAreStrings()
     {
         var o = await Api.SignUp("Loja A");

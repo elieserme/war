@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Npgsql;
@@ -19,18 +20,14 @@ public sealed record MembershipAccess(
 
     public async Task<Guid[]> SessionStoresAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = conn.Sql("""
             select id from active_store
             where tenant_id = $1 and company_uuid = $2 and deleted_at is null
               and ($3 or id = any($4))
             order by id
-            """, conn, tx);
-        cmd.Parameters.AddWithValue(TenantId);
-        cmd.Parameters.AddWithValue(CompanyUuid);
-        cmd.Parameters.AddWithValue(!HasStoreRestriction);
-        cmd.Parameters.AddWithValue(StoreIds);
+            """, tx);
         var stores = new List<Guid>();
-        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        await using var reader = await cmd.ExecuteReaderAsync([TenantId, CompanyUuid, !HasStoreRestriction, StoreIds], cancellationToken: ct);
         while (await reader.ReadAsync(ct)) stores.Add(reader.GetGuid(0));
         return [.. stores];
     }
@@ -137,21 +134,12 @@ public static class MembershipReader
         CancellationToken ct,
         NpgsqlTransaction? tx = null, Guid? sessionId = null, int graceDays = 7)
     {
-        await using var cmd = new NpgsqlCommand(AccessSql, conn, tx);
-        BindAccess(cmd, membershipId, companyId, sessionId, graceDays);
-        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        var cmd = conn.Sql(AccessSql, tx);
+        await using var reader = await cmd.ExecuteReaderAsync([membershipId, companyId, PgSql.Typed(NpgsqlTypes.NpgsqlDbType.Uuid, sessionId), graceDays], cancellationToken: ct);
         return await ReadAccessAsync(reader, ct);
     }
 
-    internal static void BindAccess(NpgsqlCommand cmd, Guid membershipId, string companyId, Guid? sessionId, int graceDays)
-    {
-        cmd.Parameters.AddWithValue(membershipId);
-        cmd.Parameters.AddWithValue(companyId);
-        cmd.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Uuid, (object?)sessionId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(graceDays);
-    }
-
-    internal static async Task<MembershipAccess> ReadAccessAsync(NpgsqlDataReader reader, CancellationToken ct)
+    internal static async Task<MembershipAccess> ReadAccessAsync(DbDataReader reader, CancellationToken ct)
     {
         if (!await reader.ReadAsync(ct))
             return new MembershipAccess(false, false, false, [], [], []);

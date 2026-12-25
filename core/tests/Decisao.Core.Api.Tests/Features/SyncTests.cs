@@ -92,6 +92,77 @@ public sealed class SyncTests(ApiFixture fixture)
     private static JsonNode Data(List<JsonNode> list, string id) => list.Last(c => c.S("id") == id)["data"]!;
 
     [Fact]
+    public async Task LookaheadPreservesOrderAcrossPageBoundariesAndReplay()
+    {
+        var owner = await Api.SignUp("A");
+        var (_, start) = await FetchChanges(owner, "", 100);
+        await Stocked(owner, "SYNC1", "12");
+        const string path = "/v1/service-order-questions";
+        for (var i = 0; i < 7; i++)
+            await Api.Create(owner, path, new { question = $"Question {i}", answerType = "text" });
+        var foreign = await Api.Create(await Api.SignUp("B"), path, new { question = "Other", answerType = "text" });
+
+        static string[] Keys(List<JsonNode> changes) =>
+            changes.Select(c => $"{c.S("entity")}/{c.S("id")}/{c.S("op")}").ToArray();
+
+        var (expected, _) = await FetchChanges(owner, start, 100);
+        Assert.Equal(7, Of(expected, "service_order_question").Count);
+        Assert.NotEmpty(Of(expected, "product"));
+        Assert.DoesNotContain(expected, c => c.S("id") == foreign);
+        foreach (var limit in new[] { 1, 2, 5, 10 })
+        {
+            var (actual, cursor) = await FetchChanges(owner, start, limit);
+            Assert.Equal(Keys(expected), Keys(actual));
+            Assert.Empty((await FetchChanges(owner, cursor, limit)).Changes);
+        }
+    }
+
+    [Fact]
+    public async Task SiblingQuestionWithSameIdCannotReplaceOrHideADeletion()
+    {
+        const string path = "/v1/service-order-questions";
+        var owner = await Api.SignUp("A");
+        var (_, cursor) = await FetchChanges(owner, "", 100);
+        var id = await Api.Create(owner, path, new { question = "Original", answerType = "text" });
+        var tenant = await Api.Scalar<Guid>("select public.core_tenant($1)", owner.CompanyId);
+        var sibling = await Api.Scalar<Guid>("""
+            insert into company(id, tenant_id, legal_name, trade_name, tax_regime)
+            values ($1, $2, 'Sibling', 'Sibling', 'simples_nacional') returning company_uuid
+            """, Values.Cnpj(), tenant);
+        await Api.Exec("""
+            insert into service_order_question(tenant_id, company_uuid, id, question)
+            values ($1, $2, $3, 'Sibling')
+            """, tenant, sibling, Guid.Parse(id));
+
+        var (added, next) = await FetchChanges(owner, cursor, 1);
+        Assert.Equal("Original", Data(added, id).S("question"));
+        (await Api.Delete($"{path}/{id}", owner)).Expect(204);
+        var (removed, _) = await FetchChanges(owner, next, 1);
+        Assert.Equal("delete", Of(removed, "service_order_question")[id]);
+    }
+
+    [Fact]
+    public async Task QuestionScopeSurvivesIncrementalSyncAndRestore()
+    {
+        const string path = "/v1/service-order-questions";
+        const string entity = "service_order_question";
+        var owner = await Api.SignUp("A");
+        var other = await Api.SignUp("B");
+        var (_, start) = await FetchChanges(owner, "", 100);
+        var id = await Api.Create(owner, path, new { question = "Liga?", answerType = "yes_no" });
+        await Api.Create(other, path, new { question = "Cor?", answerType = "text" });
+        var (added, cursor) = await FetchChanges(owner, start, 1);
+        Assert.Equal([id], Of(added, entity).Keys);
+        Assert.Equal("Liga?", Data(added, id).S("question"));
+        (await Api.Delete($"{path}/{id}", owner)).Expect(204);
+        var (deleted, next) = await FetchChanges(owner, cursor, 1);
+        Assert.Equal("delete", Of(deleted, entity)[id]);
+        (await Api.Post($"{path}/{id}/restore", new RawJson("null"), owner)).Expect(200);
+        var (restored, _) = await FetchChanges(owner, next, 1);
+        Assert.Equal("upsert", Of(restored, entity)[id]);
+    }
+
+    [Fact]
     public async Task StoreAndWarehouseSurviveSingleItemSyncPages()
     {
         var owner = await Api.SignUp("Loja");
@@ -149,7 +220,7 @@ public sealed class SyncTests(ApiFixture fixture)
     {
         var o = await Api.SignUp("Loja A");
         var a = await Stocked(o, "A", "19.90");
-        var brand = await Api.Create(o, "/v1/brands", new { name = "Marca X" });
+        var brand = await Api.Create(o, "/v1/brands", new { name = "Marca X", models = new[] { new { name = "First" }, new { name = "Next" } } });
         var (first, cursor) = await FetchChanges(o, "", 3);
         var (all, _) = await FetchChanges(o, "", 1000);
         Assert.Equal(all.Count, first.Count);
@@ -157,6 +228,8 @@ public sealed class SyncTests(ApiFixture fixture)
         Assert.Equal("upsert", Of(all, "store")[await Store(o)]);
         Assert.Equal("upsert", Of(all, "product")[a]);
         Assert.Equal("upsert", Of(all, "brand")[brand]);
+        Assert.Equal(["FIRST", "NEXT"], Data(first, brand)["models"].All("name"));
+        Assert.Equal(Data(all, brand).ToJsonString(), Data(first, brand).ToJsonString());
         Assert.NotEmpty(Of(all, "payment_method"));
         Assert.NotEmpty(Of(all, "unit"));
         Assert.Single(Of(all, "warehouse"));

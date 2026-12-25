@@ -14,7 +14,7 @@ public sealed record ContingencySale(string Cpf, decimal Total, TerminalProduct[
     internal static async Task<ContingencySale> LoadAsync(DbWriteTx tx, CallerContext caller, Guid storeId,
         ContingencyInput note, CancellationToken ct)
     {
-        await using var sale = tx.CreateCommand("""
+        var sale = tx.Sql("""
             select coalesce(customer_document,''), total, general_discount_amount
             from sales_order o
             where o.tenant_id = $1 and o.company_uuid = $2 and o.store_id = $3 and o.id = $4
@@ -26,13 +26,14 @@ public sealed record ContingencySale(string Cpf, decimal Total, TerminalProduct[
                   and d.kind in ('nfe','nfce') and d.status not in ('cancelled','rejected','error') and d.deleted_at is null)
             for update of o
             """);
-        EstablishmentProfile.BindStore(sale, caller, storeId);
-        sale.Parameters.AddWithValue(note.SaleId);
-        sale.Parameters.AddWithValue(caller.UserId);
-        sale.Parameters.AddWithValue(note.IssuedAt.ToUniversalTime());
         string cpf;
         decimal total, general;
-        await using (var r = await sale.ExecuteReaderAsync(ct))
+        await using (var r = await sale.ExecuteReaderAsync([
+            caller.TenantId, caller.CompanyUuid, storeId,
+            note.SaleId,
+            caller.UserId,
+            note.IssuedAt.ToUniversalTime()
+        ], cancellationToken: ct))
         {
             if (!await r.ReadAsync(ct)) throw Invalid();
             cpf = r.GetString(0);
@@ -49,16 +50,13 @@ public sealed record ContingencySale(string Cpf, decimal Total, TerminalProduct[
         Guid saleId, DateOnly day, int revision, string cpf, decimal total, decimal general,
         ContingencyPayment[]? payments, CancellationToken ct, bool central = false)
     {
-        await using var items = tx.CreateCommand("""
+        var items = tx.Sql("""
             select product_id, quantity, unit_price, discount_amount, total, description
             from sales_order_item where tenant_id = $1 and company_uuid = $2 and sales_order_id = $3
               and deleted_at is null order by line, id limit 501
             """);
-        items.Parameters.AddWithValue(caller.TenantId);
-        items.Parameters.AddWithValue(caller.CompanyUuid);
-        items.Parameters.AddWithValue(saleId);
         var lines = new List<(Guid Id, decimal Quantity, decimal Price, decimal Discount, decimal Net, string Name)>();
-        await using (var r = await items.ExecuteReaderAsync(ct))
+        await using (var r = await items.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, saleId], cancellationToken: ct))
             while (await r.ReadAsync(ct))
                 lines.Add((r.GetGuid(0), r.GetDecimal(1), r.GetDecimal(2), r.GetDecimal(3), r.GetDecimal(4), r.GetString(5)));
         if (lines.Count is 0 or > 500 || lines.Sum(l => l.Net) != total + general) throw Invalid();
@@ -88,7 +86,7 @@ public sealed record ContingencySale(string Cpf, decimal Total, TerminalProduct[
         ProblemException InvalidPayment() => central
             ? new ProblemException(422, "unsupported_nfe_payment", "Pagamento inválido", "Confira os pagamentos da venda.")
             : Invalid();
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             select p.id, m.kind, p.amount, coalesce(p.received_amount,p.amount), p.installments,
                    p.card_brand, p.authorization_code, p.pix_txid
             from sales_order_payment p
@@ -96,12 +94,9 @@ public sealed record ContingencySale(string Cpf, decimal Total, TerminalProduct[
             where p.tenant_id = $1 and p.company_uuid = $2 and p.sales_order_id = $3
               and p.deleted_at is null and m.deleted_at is null order by p.id
             """);
-        cmd.Parameters.AddWithValue(caller.TenantId);
-        cmd.Parameters.AddWithValue(caller.CompanyUuid);
-        cmd.Parameters.AddWithValue(saleId);
         var payments = new List<ContingencyTender>();
         var details = (input ?? []).ToList();
-        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await using var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, saleId], cancellationToken: ct);
         while (await r.ReadAsync(ct))
         {
             var id = r.GetGuid(0);

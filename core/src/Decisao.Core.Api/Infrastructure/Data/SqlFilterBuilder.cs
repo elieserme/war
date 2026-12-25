@@ -50,10 +50,10 @@ public sealed class SqlQueryBuilder
     public SqlQueryBuilder BindTenant(Decisao.Core.Api.Infrastructure.Security.ITenantContext tenant, string prefix = "") =>
         Bind(tenant.TenantId).Push($" and {prefix}company_uuid = ").Bind(tenant.CompanyUuid);
 
-    public SqlQueryBuilder BindTenant(string companyId, string prefix = "")
+    public SqlQueryBuilder BindActiveTenant(Decisao.Core.Api.Infrastructure.Security.ITenantContext caller, string prefix = "")
     {
-        Push("public.core_tenant(").Bind(companyId);
-        return Push($") and {prefix}company_uuid = public.core_company(${_parameters.Count})");
+        BindTenant(caller, prefix);
+        return Push($" and exists (select 1 from public.company where tenant_id = ${_parameters.Count - 1} and company_uuid = ${_parameters.Count} and deleted_at is null)");
     }
 
     public SqlQueryBuilder Bind(object? value)
@@ -66,22 +66,6 @@ public sealed class SqlQueryBuilder
     public string Sql => _sql.ToString();
     public IReadOnlyList<object?> Parameters => _parameters;
 
-    public NpgsqlCommand BuildCommand(NpgsqlConnection conn, NpgsqlTransaction? tx = null)
-    {
-        var cmd = new NpgsqlCommand(_sql.ToString(), conn, tx);
-        foreach (var p in _parameters)
-            cmd.Parameters.AddWithValue(p ?? DBNull.Value);
-        return cmd;
-    }
-
-    public NpgsqlBatchCommand BuildBatchCommand()
-    {
-        var cmd = new NpgsqlBatchCommand(_sql.ToString());
-        foreach (var p in _parameters)
-            cmd.Parameters.AddWithValue(p ?? DBNull.Value);
-        return cmd;
-    }
-
     public static string EscapeLike(string value) =>
         value.Replace("!", "!!", StringComparison.Ordinal)
              .Replace("%", "!%", StringComparison.Ordinal)
@@ -93,7 +77,8 @@ public sealed class SqlQueryBuilder
         IReadOnlyList<FilterColumn> columns,
         IReadOnlyList<(string Key, string Value)> queryParams,
         IReadOnlyList<string> searchSqlColumns,
-        IReadOnlySet<string>? extraAllowed = null)
+        IReadOnlySet<string>? extraAllowed = null,
+        bool inlineShortSearch = false)
     {
         if (queryParams.Count == 0)
             return;
@@ -154,11 +139,17 @@ public sealed class SqlQueryBuilder
         if (!string.IsNullOrWhiteSpace(searchText) && searchSqlColumns.Count > 0)
         {
             var pattern = SearchPattern(searchText);
+            // A short substring has no complete trigram. Keep search_text on longer terms for the GIN indexes.
+            var inline = inlineShortSearch && searchText.AsSpan().Trim().Length <= 2;
             Push(" and (");
             for (var i = 0; i < searchSqlColumns.Count; i++)
             {
                 if (i > 0) Push(" or ");
-                Push($"public.search_text({searchSqlColumns[i]}) like public.search_text(").Bind(pattern).Push(") escape '!'");
+                var column = searchSqlColumns[i];
+                Push(inline
+                    ? $"lower(public.unaccent('public.unaccent'::regdictionary, {column}))"
+                    : $"public.search_text({column})");
+                Push(" like public.search_text(").Bind(pattern).Push(") escape '!'");
             }
             Push(")");
         }

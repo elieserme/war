@@ -1,10 +1,10 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Text.Json.Serialization;
 using Decisao.Core.Api.Features.Finance;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Dashboard;
 
@@ -114,8 +114,8 @@ public static partial class DashboardEndpoints
             {
                 var qb = BuildSalesWhere("select (o.completed_at at time zone interval '-03:00')::date, count(*), sum(o.total) from active_sales_order o", caller, from, to, storeId);
                 qb.Push(" group by 1");
-                await using var cmd = qb.BuildCommand(conn);
-                await using var r = await cmd.ExecuteReaderAsync(token);
+                var cmd = conn.Sql(qb.Sql);
+                await using var r = await cmd.ExecuteReaderAsync([.. qb.Parameters], cancellationToken: token);
                 while (await r.ReadAsync(token))
                 {
                     var b = BucketOf(r.GetFieldValue<DateOnly>(0), groupBy);
@@ -136,7 +136,7 @@ public static partial class DashboardEndpoints
         return Results.Ok(points.ToArray());
     }
 
-    private static async Task<(SalesPeriodFigure Figure, decimal Total)> ReadSalesFigureAsync(NpgsqlDataReader r, CancellationToken ct)
+    private static async Task<(SalesPeriodFigure Figure, decimal Total)> ReadSalesFigureAsync(DbDataReader r, CancellationToken ct)
     {
         long count = 0;
         decimal total = 0m;

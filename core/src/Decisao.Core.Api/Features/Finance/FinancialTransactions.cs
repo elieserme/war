@@ -1,9 +1,9 @@
+using System.Data.Common;
 using System.Globalization;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
 using Decisao.Core.Api.Infrastructure.Serialization;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Finance;
 
@@ -31,20 +31,18 @@ public static partial class FinanceEndpoints
             if (dateFrom.HasValue) where.Push(" and transaction_date >= ").Bind(dateFrom.Value);
             if (dateTo.HasValue) where.Push(" and transaction_date <= ").Bind(dateTo.Value);
 
-            await using var countCmd = new NpgsqlCommand($"select count(*) from financial_transaction {where.Sql}", conn);
-            foreach (var p in where.Parameters) countCmd.Parameters.AddWithValue(p ?? DBNull.Value);
-            var count = (long)(await countCmd.ExecuteScalarAsync(token))!;
+            var countCmd = conn.Sql($"select count(*) from financial_transaction {where.Sql}");
+            var count = (long)(await countCmd.ExecuteScalarAsync([.. where.Parameters], token))!;
 
-            await using var sel = new NpgsqlCommand($"""
+            var sel = conn.Sql($"""
                 select {TransactionSelectCols}
                 from financial_transaction {where.Sql}
                 order by transaction_date desc, created_at desc, id desc
                 offset {paging.Offset} limit {paging.Size}
-                """, conn);
-            foreach (var p in where.Parameters) sel.Parameters.AddWithValue(p ?? DBNull.Value);
+                """);
 
             var list = new List<FinancialTransactionResponse>();
-            await using var r = await sel.ExecuteReaderAsync(token);
+            await using var r = await sel.ExecuteReaderAsync([.. where.Parameters], cancellationToken: token);
             while (await r.ReadAsync(token)) list.Add(ReadTransaction(r));
             return (list.ToArray(), count);
         }, ct);
@@ -97,14 +95,12 @@ public static partial class FinanceEndpoints
     private static async Task<FinancialTransactionResponse?> FindTransactionAsync(DbSession db, string tenantId, Guid id, CancellationToken ct) =>
         await db.ReadAsync(tenantId, async (conn, token) =>
         {
-            await using var cmd = new NpgsqlCommand($"select {TransactionSelectCols} from financial_transaction where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn);
-            cmd.Parameters.AddWithValue(tenantId);
-            cmd.Parameters.AddWithValue(id);
-            await using var r = await cmd.ExecuteReaderAsync(token);
+            var cmd = conn.Sql($"select {TransactionSelectCols} from financial_transaction where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2");
+            await using var r = await cmd.ExecuteReaderAsync([tenantId, id], cancellationToken: token);
             return await r.ReadAsync(token) ? ReadTransaction(r) : null;
         }, ct);
 
-    internal static FinancialTransactionResponse ReadTransaction(NpgsqlDataReader r) => new(
+    internal static FinancialTransactionResponse ReadTransaction(DbDataReader r) => new(
         Id: r.GetGuid(0),
         AccountId: r.GetGuid(1),
         Direction: r.GetString(2),

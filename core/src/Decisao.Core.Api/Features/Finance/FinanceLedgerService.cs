@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Finance;
 
@@ -37,10 +36,8 @@ public static partial class FinanceLedgerService
 
     public static async Task<Guid?> FindSystemCategoryAsync(DbWriteTx tx, string code, CancellationToken ct)
     {
-        await using var cmd = tx.CreateCommand("select id from active_financial_category where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and code = $2 order by id limit 1");
-        cmd.Parameters.AddWithValue(tx.TenantId);
-        cmd.Parameters.AddWithValue(code);
-        var res = await cmd.ExecuteScalarAsync(ct);
+        var cmd = tx.Sql("select id from active_financial_category where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and code = $2 order by id limit 1");
+        var res = await cmd.ExecuteScalarAsync([tx.TenantId, code], ct);
         return res is Guid g ? g : null;
     }
 
@@ -50,10 +47,8 @@ public static partial class FinanceLedgerService
         if (amount <= 0m)
             throw ProblemException.Invalid("amount", "O valor do lançamento deve ser maior que zero.");
 
-        await using var lockCmd = tx.CreateCommand("select current_balance from active_financial_account where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 for update");
-        lockCmd.Parameters.AddWithValue(tx.TenantId);
-        lockCmd.Parameters.AddWithValue(entry.AccountId);
-        var currentObj = await lockCmd.ExecuteScalarAsync(ct);
+        var lockCmd = tx.Sql("select current_balance from active_financial_account where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2 for update");
+        var currentObj = await lockCmd.ExecuteScalarAsync([tx.TenantId, entry.AccountId], ct);
         if (currentObj is not decimal currentBalance)
             throw ProblemException.Invalid("accountId", "Conta financeira não encontrada.");
 
@@ -64,70 +59,69 @@ public static partial class FinanceLedgerService
         var id = Guid.CreateVersion7();
         var txDate = entry.TransactionDate ?? BusinessDate.Today;
 
-        await using var batch = new NpgsqlBatch(tx.Connection, tx.Transaction);
+        var batch = new PgWriteBatch(tx);
 
-        var ins = new NpgsqlBatchCommand("""
+        batch.Add("""
             insert into financial_transaction (
                 company_uuid, id, created_at, created_by, account_id, direction, amount, transaction_date,
                 description, category_id, cost_center_id, partner_id, installment_id, transfer_id,
                 cash_session_id, kind, reversal_of, reconciled, balance_after,
                 principal_amount, interest_amount, fine_amount, discount_amount)
             values (public.core_company($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, false, $18, $19, $20, $21, $22)
-            """);
-        ins.Parameters.AddWithValue(tx.TenantId);
-        ins.Parameters.AddWithValue(id);
-        ins.Parameters.AddWithValue(DateTimeOffset.UtcNow);
-        ins.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-        ins.Parameters.AddWithValue(entry.AccountId);
-        ins.Parameters.AddWithValue(entry.Direction);
-        ins.Parameters.AddWithValue(amount);
-        ins.Parameters.AddWithValue(txDate);
-        ins.Parameters.AddWithValue(entry.Description.Length > 255 ? entry.Description[..255] : entry.Description);
-        ins.Parameters.AddWithValue(entry.CategoryId.HasValue ? (object)entry.CategoryId.Value : DBNull.Value);
-        ins.Parameters.AddWithValue(entry.CostCenterId.HasValue ? (object)entry.CostCenterId.Value : DBNull.Value);
-        ins.Parameters.AddWithValue(entry.PartnerId.HasValue ? (object)entry.PartnerId.Value : DBNull.Value);
-        ins.Parameters.AddWithValue(entry.InstallmentId.HasValue ? (object)entry.InstallmentId.Value : DBNull.Value);
-        ins.Parameters.AddWithValue(entry.TransferId.HasValue ? (object)entry.TransferId.Value : DBNull.Value);
-        ins.Parameters.AddWithValue(entry.CashSessionId.HasValue ? (object)entry.CashSessionId.Value : DBNull.Value);
-        ins.Parameters.AddWithValue(entry.Kind);
-        ins.Parameters.AddWithValue(entry.ReversalOf.HasValue ? (object)entry.ReversalOf.Value : DBNull.Value);
-        ins.Parameters.AddWithValue(nextBalance);
-        ins.Parameters.AddWithValue(entry.PrincipalAmount.HasValue ? (object)Scale2(entry.PrincipalAmount.Value) : DBNull.Value);
-        ins.Parameters.AddWithValue(entry.InterestAmount.HasValue ? (object)Scale2(entry.InterestAmount.Value) : DBNull.Value);
-        ins.Parameters.AddWithValue(entry.FineAmount.HasValue ? (object)Scale2(entry.FineAmount.Value) : DBNull.Value);
-        ins.Parameters.AddWithValue(entry.DiscountAmount.HasValue ? (object)Scale2(entry.DiscountAmount.Value) : DBNull.Value);
-        batch.BatchCommands.Add(ins);
+            """, [
+            tx.TenantId,
+            id,
+            DateTimeOffset.UtcNow,
+            tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId,
+            entry.AccountId,
+            entry.Direction,
+            amount,
+            txDate,
+            entry.Description.Length > 255 ? entry.Description[..255] : entry.Description,
+            entry.CategoryId.HasValue ? (object)entry.CategoryId.Value : DBNull.Value,
+            entry.CostCenterId.HasValue ? (object)entry.CostCenterId.Value : DBNull.Value,
+            entry.PartnerId.HasValue ? (object)entry.PartnerId.Value : DBNull.Value,
+            entry.InstallmentId.HasValue ? (object)entry.InstallmentId.Value : DBNull.Value,
+            entry.TransferId.HasValue ? (object)entry.TransferId.Value : DBNull.Value,
+            entry.CashSessionId.HasValue ? (object)entry.CashSessionId.Value : DBNull.Value,
+            entry.Kind,
+            entry.ReversalOf.HasValue ? (object)entry.ReversalOf.Value : DBNull.Value,
+            nextBalance,
+            entry.PrincipalAmount.HasValue ? (object)Scale2(entry.PrincipalAmount.Value) : DBNull.Value,
+            entry.InterestAmount.HasValue ? (object)Scale2(entry.InterestAmount.Value) : DBNull.Value,
+            entry.FineAmount.HasValue ? (object)Scale2(entry.FineAmount.Value) : DBNull.Value,
+            entry.DiscountAmount.HasValue ? (object)Scale2(entry.DiscountAmount.Value) : DBNull.Value
+        ]);
 
-        var upd = new NpgsqlBatchCommand("""
+        batch.Add("""
             update active_financial_account
             set current_balance = $1, updated_at = $2, updated_by = $3
-            where tenant_id = public.core_tenant($4) and company_uuid = public.core_company($4) and id = $5
-            """);
-        upd.Parameters.AddWithValue(nextBalance);
-        upd.Parameters.AddWithValue(tx.Now);
-        upd.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-        upd.Parameters.AddWithValue(tx.TenantId);
-        upd.Parameters.AddWithValue(entry.AccountId);
-        batch.BatchCommands.Add(upd);
+            where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $4 and deleted_at is null)
+              and id = $5
+            """, [
+            nextBalance,
+            tx.Now,
+            tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId,
+            tx.TenantId,
+            entry.AccountId
+        ]);
 
-        await batch.ExecuteNonQueryAsync(ct);
+        await batch.ExecuteAsync(ct);
         return id;
     }
 
     public static async Task CancelTitlesBySourceAsync(DbWriteTx tx, string sourceType, Guid sourceId, string reason, CancellationToken ct)
     {
         var ids = new List<Guid>();
-        await using (var sel = tx.CreateCommand("""
-            select id, status, paid_amount
-            from active_financial_title
-            where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and source_type = $2 and source_id = $3 and status <> 'cancelled'
-            order by id for update
-            """))
         {
-            sel.Parameters.AddWithValue(tx.TenantId);
-            sel.Parameters.AddWithValue(sourceType);
-            sel.Parameters.AddWithValue(sourceId);
-            await using var r = await sel.ExecuteReaderAsync(ct);
+            var sel = tx.Sql("""
+                select id, status, paid_amount
+                from active_financial_title
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null)
+                  and source_type = $2 and source_id = $3 and status <> 'cancelled'
+                order by id for update
+                """);
+            await using var r = await sel.ExecuteReaderAsync([tx.TenantId, sourceType, sourceId], cancellationToken: ct);
             while (await r.ReadAsync(ct))
             {
                 var paid = r.GetDecimal(2);
@@ -139,31 +133,33 @@ public static partial class FinanceLedgerService
 
         if (ids.Count == 0) return;
 
-        await using var batch = new NpgsqlBatch(tx.Connection, tx.Transaction);
-        var updTitles = new NpgsqlBatchCommand("""
+        var batch = new PgWriteBatch(tx);
+        batch.Add("""
             update active_financial_title
             set status = 'cancelled', cancelled_at = $1, cancel_reason = $2, updated_at = $1, updated_by = $3
-            where tenant_id = public.core_tenant($4) and company_uuid = public.core_company($4) and id = any($5)
-            """);
-        updTitles.Parameters.AddWithValue(tx.Now);
-        updTitles.Parameters.AddWithValue(reason);
-        updTitles.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-        updTitles.Parameters.AddWithValue(tx.TenantId);
-        updTitles.Parameters.AddWithValue(ids.ToArray());
-        batch.BatchCommands.Add(updTitles);
+            where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $4 and deleted_at is null)
+              and id = any($5)
+            """, [
+            tx.Now,
+            reason,
+            tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId,
+            tx.TenantId,
+            ids.ToArray()
+        ]);
 
-        var updInst = new NpgsqlBatchCommand("""
+        batch.Add("""
             update active_financial_installment
             set status = 'cancelled', updated_at = $1, updated_by = $2
-            where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3) and title_id = any($4)
-            """);
-        updInst.Parameters.AddWithValue(tx.Now);
-        updInst.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-        updInst.Parameters.AddWithValue(tx.TenantId);
-        updInst.Parameters.AddWithValue(ids.ToArray());
-        batch.BatchCommands.Add(updInst);
+            where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $3 and deleted_at is null)
+              and title_id = any($4)
+            """, [
+            tx.Now,
+            tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId,
+            tx.TenantId,
+            ids.ToArray()
+        ]);
 
-        await batch.ExecuteNonQueryAsync(ct);
+        await batch.ExecuteAsync(ct);
     }
 
     public static async Task<(DateOnly DueDate, decimal Amount, Guid? PaymentMethodId)[]> BuildInstallmentsFromTermAsync(
@@ -177,10 +173,8 @@ public static partial class FinanceLedgerService
         if (paymentTermId is null)
             return [(baseDate.AddDays(30), total, null)];
 
-        await using var cmd = tx.CreateCommand("select installments::text from active_payment_term where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2");
-        cmd.Parameters.AddWithValue(tx.TenantId);
-        cmd.Parameters.AddWithValue(paymentTermId.Value);
-        var json = await cmd.ExecuteScalarAsync(ct) as string;
+        var cmd = tx.Sql("select installments::text from active_payment_term where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and id = $2");
+        var json = await cmd.ExecuteScalarAsync([tx.TenantId, paymentTermId.Value], ct) as string;
         if (string.IsNullOrWhiteSpace(json))
             return [(baseDate.AddDays(30), total, null)];
 

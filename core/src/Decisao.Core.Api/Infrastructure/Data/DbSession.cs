@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Decisao.Core.Api.Infrastructure.Security;
 using System.Collections.Concurrent;
 using Decisao.Core.Api.Infrastructure.Configuration;
@@ -92,15 +93,16 @@ public sealed class DbSession
             var actor = caller?.UserId ?? items?["Decisao.PlatformActor"] as Guid?;
             if (actor is Guid id)
             {
-                await using var bind = new NpgsqlCommand("""
+                var bind = conn.Sql("""
                     select set_config('core.actor_id', $1::uuid::text, true),
                            set_config('core.company_uuid', coalesce($2::uuid::text, ''), true),
                            set_config('core.tenant_id', coalesce($3::uuid::text, ''), true)
-                    """, conn, tx);
-                bind.Parameters.AddWithValue(id);
-                bind.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)caller?.CompanyUuid ?? DBNull.Value);
-                bind.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)caller?.TenantId ?? DBNull.Value);
-                await bind.ExecuteNonQueryAsync(ct);
+                    """, tx);
+                await bind.ExecuteAsync([
+                    id,
+                    PgSql.Typed(NpgsqlDbType.Uuid, caller?.CompanyUuid),
+                    PgSql.Typed(NpgsqlDbType.Uuid, caller?.TenantId)
+                ], ct);
             }
             var result = await action(conn, tx, ct);
             await tx.CommitAsync(ct);
@@ -136,6 +138,49 @@ public sealed class DbSession
         }
     }
 
+    private const string ReadScopeSql = """
+        select set_config('core.tenant_id', $1::uuid::text, true),
+               set_config('core.company_uuid', $2::uuid::text, true)
+        """;
+
+    private static void ValidateScope(ITenantContext caller)
+    {
+        if (caller.TenantId == Guid.Empty || caller.CompanyUuid == Guid.Empty || caller.UserId == Guid.Empty)
+            throw ProblemException.Forbidden("membership_inactive", "Vínculo inválido.");
+    }
+
+    // Multi-step reads whose later queries depend on earlier results.
+    internal Task<T> ReadInScopeAsync<T>(ITenantContext caller,
+        Func<NpgsqlConnection, CancellationToken, Task<T>> action, CancellationToken ct) =>
+        ReadAsync(caller.CompanyId, async (conn, token) =>
+        {
+            ValidateScope(caller);
+            await using var tx = await conn.BeginTransactionAsync(token);
+            await conn.Sql(ReadScopeSql, tx).ExecuteAsync([caller.TenantId, caller.CompanyUuid], token);
+            var result = await action(conn, token);
+            await tx.CommitAsync(token);
+            return result;
+        }, ct);
+
+    // The context and every protected read must run in the same implicit batch transaction.
+    internal static PgReadBatch CreateScopedRead(NpgsqlConnection conn, ITenantContext caller)
+    {
+        ValidateScope(caller);
+        var batch = new PgReadBatch(conn);
+        batch.Add(ReadScopeSql, [caller.TenantId, caller.CompanyUuid]);
+        return batch;
+    }
+
+    internal static async Task<T> ReadScopedAsync<T>(NpgsqlConnection conn, ITenantContext caller, string sql,
+        IReadOnlyList<object?> parameters, Func<DbDataReader, CancellationToken, Task<T>> read, CancellationToken ct)
+    {
+        var batch = CreateScopedRead(conn, caller);
+        batch.Add(sql, parameters);
+        await using var reader = await batch.ExecuteReaderAsync(ct);
+        await reader.NextResultAsync(ct);
+        return await read(reader, ct);
+    }
+
     public Task<DbWriteTx> BeginWriteAsync(ITenantContext caller, CancellationToken ct = default)
     {
         if (caller.TenantId == Guid.Empty || caller.CompanyUuid == Guid.Empty || caller.UserId == Guid.Empty || string.IsNullOrWhiteSpace(caller.CompanyId))
@@ -157,7 +202,7 @@ public sealed class DbSession
             tx = await conn.BeginTransactionAsync(ct);
             if (scope.HasValue || actorId != Guid.Empty)
             {
-                await using var bind = new NpgsqlCommand("""
+                var bind = conn.Sql("""
                     select set_config('core.company_uuid', coalesce($1::uuid::text, ''), true),
                            set_config('core.actor_id', $2::uuid::text, true),
                            set_config('core.tenant_id', coalesce($4::uuid::text, ''), true)
@@ -167,12 +212,13 @@ public sealed class DbSession
                         where c.tenant_id = $4 and c.company_uuid = $1 and c.id = $3 and c.status = 'active' and c.deleted_at is null
                           and m.user_id = $2 and m.status = 'active' and m.deleted_at is null
                     )
-                    """, conn, tx);
-                bind.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)scope ?? DBNull.Value);
-                bind.Parameters.AddWithValue(actorId);
-                bind.Parameters.AddWithValue(tenantId);
-                bind.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)tenant ?? DBNull.Value);
-                if (await bind.ExecuteScalarAsync(ct) is null)
+                    """, tx);
+                if (await bind.ExecuteScalarAsync([
+                    PgSql.Typed(NpgsqlDbType.Uuid, scope),
+                    actorId,
+                    tenantId,
+                    PgSql.Typed(NpgsqlDbType.Uuid, tenant)
+                ], ct) is null)
                     throw ProblemException.Forbidden("membership_inactive", "Vínculo inválido.");
             }
             return new DbWriteTx(conn, tx, slot, tenantId, actorId);

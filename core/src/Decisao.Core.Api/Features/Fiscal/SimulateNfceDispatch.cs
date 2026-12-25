@@ -61,7 +61,7 @@ public sealed class SimulateNfceDispatch(DbSession db, FiscalWorkerClient worker
     private async Task<Attempt?> ClaimAsync(CallerContext caller, Guid storeId, CancellationToken ct)
     {
         await using var tx = await db.BeginWriteAsync(caller, ct);
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             select coalesce(a.body,c.body), coalesce(a.digest,c.digest), c.request_hash, c.sale_id,
                    c.series_id, c.number, a.id, a.fingerprint, d.document_id, d.access_key, d.digest,
                    d.status, d.attempts, o.status, d.sync_generation is distinct from $4
@@ -84,13 +84,11 @@ public sealed class SimulateNfceDispatch(DbSession db, FiscalWorkerClient worker
               and f.deleted_at is null and i.deleted_at is null and s.deleted_at is null
             order by d.next_attempt,d.document_id limit 1 for update of d skip locked
             """);
-        EstablishmentProfile.BindStore(cmd, caller, storeId);
-        cmd.Parameters.AddWithValue(settings.SyncGeneration);
         SimulationJob job;
         bool restored;
         int number;
         string? failure = null;
-        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        await using (var r = await cmd.ExecuteReaderAsync([caller.TenantId, caller.CompanyUuid, storeId, settings.SyncGeneration], cancellationToken: ct))
         {
             if (!await r.ReadAsync(ct)) return null;
             job = new(caller.TenantId, caller.CompanyUuid, storeId, r.GetGuid(8), r.GetString(9), r.GetString(10), null);
@@ -134,7 +132,7 @@ public sealed class SimulateNfceDispatch(DbSession db, FiscalWorkerClient worker
         Outcome? result, CancellationToken ct, bool claiming = false)
     {
         // The attempt number fences late responses after the lease expires.
-        await using var cmd = tx.CreateCommand("""
+        var cmd = tx.Sql("""
             with changed as (
                 update nfce_dispatch set status = $5, attempts = $6, code = $7, protocol = $8,
                     checked_at = case when $9 then checked_at else now() end,
@@ -155,17 +153,18 @@ public sealed class SimulateNfceDispatch(DbSession db, FiscalWorkerClient worker
             from changed returning new_values::text
             """);
         var job = attempt.Job;
-        EstablishmentProfile.BindStore(cmd, caller, job.StoreId);
-        cmd.Parameters.AddWithValue(job.DocumentId);
-        cmd.Parameters.AddWithValue(result?.Status ?? "lookup");
-        cmd.Parameters.AddWithValue(attempt.Number);
-        cmd.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)result?.Code ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)result?.Protocol ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(claiming);
-        cmd.Parameters.AddWithValue(job.AccessKey);
-        cmd.Parameters.AddWithValue(job.Digest);
-        cmd.Parameters.AddWithValue(caller.UserId);
-        if (await cmd.ExecuteScalarAsync(ct) is not string snapshot) return false;
+        if (await cmd.ExecuteScalarAsync([
+            caller.TenantId, caller.CompanyUuid, job.StoreId,
+            job.DocumentId,
+            result?.Status ?? "lookup",
+            attempt.Number,
+            PgSql.Typed(NpgsqlDbType.Text, result?.Code),
+            PgSql.Typed(NpgsqlDbType.Text, result?.Protocol),
+            claiming,
+            job.AccessKey,
+            job.Digest,
+            caller.UserId
+        ], ct) is not string snapshot) return false;
         await tx.AuditAsync("NfceDispatch", job.DocumentId, AuditRevType.Update, snapshot, ct);
         return true;
     }

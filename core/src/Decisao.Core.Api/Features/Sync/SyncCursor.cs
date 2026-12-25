@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Serialization;
 using Npgsql;
@@ -30,28 +31,34 @@ public sealed class SyncCursor
     [JsonPropertyName("a")]
     public Guid? Checkpoint { get; set; }
 
+    // Bind the local read scope in the first statement of the repeatable-read transaction.
     // A restored database can reuse revision numbers. Check the immutable audit UUID in the same
     // snapshot as the page, even when newer writes have already advanced the restored sequence.
-    internal async Task<Guid?> CheckHistoryAsync(SyncSessionContext session, CancellationToken ct)
+    internal async Task<Guid?> BindScopeAndCheckHistoryAsync(SyncSessionContext session, CancellationToken ct)
     {
         if (Deletes < 0 || Entities.Values.Any(position => position.At > DateTime.UtcNow))
             throw Reset();
 
-        await using var cmd = new NpgsqlCommand("""
+        var cmd = session.Connection.Sql("""
             select (select id from audit_logs
                     where tenant_id = $1 and company_uuid = $2 order by id desc limit 1),
                    $3::uuid is null or exists (
                        select 1 from audit_logs where tenant_id = $1 and company_uuid = $2 and id = $3),
                    $4::bigint = 0 or exists (
-                       select 1 from audit_revision where tenant_id = $1 and company_uuid = $2 and id = $4)
-            """, session.Connection, session.Transaction);
-        cmd.Parameters.AddWithValue(session.Caller.TenantId);
-        cmd.Parameters.AddWithValue(session.Caller.CompanyUuid);
-        cmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, (object?)Checkpoint ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(Deletes);
-        await using var row = await cmd.ExecuteReaderAsync(ct);
-        await row.ReadAsync(ct);
-        if (!row.GetBoolean(1) || !row.GetBoolean(2)) throw Reset();
+                       select 1 from audit_revision where tenant_id = $1 and company_uuid = $2 and id = $4),
+                   set_config('core.tenant_id', $1::uuid::text, true),
+                   set_config('core.company_uuid', $2::uuid::text, true)
+            from company
+            where tenant_id = $1 and company_uuid = $2 and id = $5 and deleted_at is null
+            """, session.Transaction);
+        await using var row = await cmd.ExecuteReaderAsync([
+            session.Caller.TenantId,
+            session.Caller.CompanyUuid,
+            PgSql.Typed(NpgsqlDbType.Uuid, Checkpoint),
+            Deletes,
+            session.Caller.CompanyId
+        ], cancellationToken: ct);
+        if (!await row.ReadAsync(ct) || !row.GetBoolean(1) || !row.GetBoolean(2)) throw Reset();
         return row.IsDBNull(0) ? null : row.GetGuid(0);
     }
 

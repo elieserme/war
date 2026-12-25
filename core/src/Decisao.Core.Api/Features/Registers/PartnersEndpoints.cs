@@ -4,7 +4,6 @@ using System.Text.Json.Serialization;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Registers;
 
@@ -130,10 +129,8 @@ public static class PartnersEndpoints
         var record = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             var cols = "id, " + string.Join(", ", PartnerSpec.Fields.Select(f => f.SqlColumn));
-            await using var cmd = new NpgsqlCommand($"select {cols} from active_partner where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and document = $2 limit 1", conn);
-            cmd.Parameters.AddWithValue(caller.CompanyId);
-            cmd.Parameters.AddWithValue(doc);
-            var rows = await GenericCrudEngine.ReadRecordsAsync(cmd, PartnerSpec, token);
+            var cmd = conn.Sql($"select {cols} from active_partner where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $1 and deleted_at is null) and document = $2 limit 1");
+            var rows = await GenericCrudEngine.ReadRecordsAsync(cmd, [caller.CompanyId, doc], PartnerSpec, token);
             if (rows.Count == 0) return null;
             await GenericCrudEngine.LoadChildrenAsync(conn, caller.CompanyId, rows, token);
             return rows[0];
@@ -165,8 +162,8 @@ public static class PartnersEndpoints
                 if (caller.HasStoreRestriction)
                     qb.Push(" and store_id = any(").Bind(caller.Access.StoreIds).Push(")");
 
-                await using var cmd = qb.BuildCommand(conn);
-                await using var r = await cmd.ExecuteReaderAsync(token);
+                var cmd = conn.Sql(qb.Sql);
+                await using var r = await cmd.ExecuteReaderAsync([.. qb.Parameters], cancellationToken: token);
                 if (await r.ReadAsync(token))
                 {
                     sold = r.GetDecimal(0);
@@ -182,8 +179,8 @@ public static class PartnersEndpoints
                 if (caller.HasStoreRestriction)
                     qb.Push(" and store_id = any(").Bind(caller.Access.StoreIds).Push(")");
 
-                await using var cmd = qb.BuildCommand(conn);
-                await using var r = await cmd.ExecuteReaderAsync(token);
+                var cmd = conn.Sql(qb.Sql);
+                await using var r = await cmd.ExecuteReaderAsync([.. qb.Parameters], cancellationToken: token);
                 if (await r.ReadAsync(token))
                 {
                     purchased = r.GetDecimal(0);
@@ -193,18 +190,16 @@ public static class PartnersEndpoints
 
             if (caller.Can("financial_titles.read"))
             {
-                await using var cmd = new NpgsqlCommand("""
+                var cmd = conn.Sql("""
                     select coalesce(sum(i.amount - i.paid_amount - i.credited_amount) filter (where t.kind = 'receivable'), 0),
                            coalesce(sum(i.amount - i.paid_amount - i.credited_amount) filter (where t.kind = 'receivable' and i.due_date < $2), 0),
                            coalesce(sum(i.amount - i.paid_amount - i.credited_amount) filter (where t.kind = 'payable'), 0)
                     from active_financial_installment i
                     join active_financial_title t on t.company_uuid = i.company_uuid and t.id = i.title_id
-                    where i.tenant_id = public.core_tenant($3) and i.company_uuid = public.core_company($3) and t.partner_id = $1 and i.status in ('open', 'partial')
-                    """, conn);
-                cmd.Parameters.AddWithValue(id);
-                cmd.Parameters.AddWithValue(DateOnly.FromDateTime(DateTime.UtcNow));
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                await using var r = await cmd.ExecuteReaderAsync(token);
+                    where (i.tenant_id, i.company_uuid) = (select tenant_id, company_uuid from public.company where id = $3 and deleted_at is null)
+                      and t.partner_id = $1 and i.status in ('open', 'partial')
+                    """);
+                await using var r = await cmd.ExecuteReaderAsync([id, DateOnly.FromDateTime(DateTime.UtcNow), caller.CompanyId], cancellationToken: token);
                 if (await r.ReadAsync(token))
                 {
                     receivable = r.GetDecimal(0);
@@ -222,8 +217,8 @@ public static class PartnersEndpoints
                 if (caller.HasStoreRestriction)
                     qb.Push(" and store_id = any(").Bind(caller.Access.StoreIds).Push(")");
 
-                await using var cmd = qb.BuildCommand(conn);
-                openServiceOrders = (long)(await cmd.ExecuteScalarAsync(token))!;
+                var cmd = conn.Sql(qb.Sql);
+                openServiceOrders = (long)(await cmd.ExecuteScalarAsync([.. qb.Parameters], token))!;
             }
 
             return new PartnerSummaryResponse(

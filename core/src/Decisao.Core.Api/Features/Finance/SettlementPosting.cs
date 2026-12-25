@@ -101,28 +101,27 @@ public static partial class FinanceEndpoints
         var nextPaid = FinanceLedgerService.Scale2(part.Paid + principal);
         var nextInstStatus = nextPaid + part.Credit >= part.Amount ? "paid" : "partial";
 
-        await using (var updInst = tx.CreateCommand("""
+        await tx.Sql("""
             update active_financial_installment
             set paid_amount = $1, interest_amount = interest_amount + $2, fine_amount = fine_amount + $3,
                 discount_amount = discount_amount + $4, fee_amount = fee_amount + $5, status = $6,
                 paid_at = $7, payment_method_id = coalesce($8, payment_method_id), updated_at = $9, updated_by = $10
-            where tenant_id = public.core_tenant($11) and company_uuid = public.core_company($11) and id = $12
-            """))
-        {
-            updInst.Parameters.AddWithValue(nextPaid);
-            updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(interest));
-            updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(fine));
-            updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(discount));
-            updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(fee));
-            updInst.Parameters.AddWithValue(nextInstStatus);
-            updInst.Parameters.AddWithValue(settleDate);
-            updInst.Parameters.AddWithValue(paymentMethodId.HasValue ? (object)paymentMethodId.Value : DBNull.Value);
-            updInst.Parameters.AddWithValue(tx.Now);
-            updInst.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-            updInst.Parameters.AddWithValue(tx.TenantId);
-            updInst.Parameters.AddWithValue(key.Id);
-            await updInst.ExecuteNonQueryAsync(ct);
-        }
+            where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $11 and deleted_at is null)
+              and id = $12
+            """).ExecuteAsync([
+            nextPaid,
+            FinanceLedgerService.Scale2(interest),
+            FinanceLedgerService.Scale2(fine),
+            FinanceLedgerService.Scale2(discount),
+            FinanceLedgerService.Scale2(fee),
+            nextInstStatus,
+            settleDate,
+            paymentMethodId.HasValue ? (object)paymentMethodId.Value : DBNull.Value,
+            tx.Now,
+            tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId,
+            tx.TenantId,
+            key.Id
+        ], ct);
 
         await RefreshTitleStatusAsync(tx, part.TitleId, ct);
 
@@ -133,7 +132,7 @@ public static partial class FinanceEndpoints
 
     private static async Task RefreshTitleStatusAsync(DbWriteTx tx, Guid titleId, CancellationToken ct)
     {
-        await using var updTitle = tx.CreateCommand("""
+        await tx.Sql("""
             update active_financial_title t
             set paid_amount = sub.paid, credited_amount = sub.credited,
                 status = case
@@ -149,14 +148,11 @@ public static partial class FinanceEndpoints
                        sum(credited_amount) as credited,
                        bool_and(status in ('paid', 'credited')) as all_paid
                 from active_financial_installment
-                where tenant_id = public.core_tenant($3) and company_uuid = public.core_company($3) and title_id = $4
+                where (tenant_id, company_uuid) = (select tenant_id, company_uuid from public.company where id = $3 and deleted_at is null)
+                  and title_id = $4
             ) sub
-            where t.tenant_id = public.core_tenant($3) and t.company_uuid = public.core_company($3) and t.id = $4
-            """);
-        updTitle.Parameters.AddWithValue(tx.Now);
-        updTitle.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
-        updTitle.Parameters.AddWithValue(tx.TenantId);
-        updTitle.Parameters.AddWithValue(titleId);
-        await updTitle.ExecuteNonQueryAsync(ct);
+            where (t.tenant_id, t.company_uuid) = (select tenant_id, company_uuid from public.company where id = $3 and deleted_at is null)
+              and t.id = $4
+            """).ExecuteAsync([tx.Now, tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId, tx.TenantId, titleId], ct);
     }
 }
