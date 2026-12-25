@@ -95,25 +95,21 @@ public static partial class FinanceEndpoints
     private static async Task<IResult> GetInstallmentAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "financial_titles.read", ct);
-        var item = await FindInstallmentAsync(db, caller.CompanyId, id, ct);
-        return item is null ? throw ProblemException.NotFound() : Results.Ok(item);
-    }
-
-    private static async Task<FinancialInstallmentResponse?> FindInstallmentAsync(DbSession db, string tenantId, Guid id, CancellationToken ct)
-    {
         var today = TodayLocal();
-        return await db.ReadAsync(tenantId, async (conn, token) =>
+        var item = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             await using var cmd = new NpgsqlCommand($"""
                 select {InstallmentSelectCols}
                 {InstallmentFromSql}
-                where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1) and i.id = $2
+                where i.tenant_id = $1 and i.company_uuid = $2 and i.id = $3
                 """, conn);
-            cmd.Parameters.AddWithValue(tenantId);
+            cmd.Parameters.AddWithValue(caller.TenantId);
+            cmd.Parameters.AddWithValue(caller.CompanyUuid);
             cmd.Parameters.AddWithValue(id);
             await using var r = await cmd.ExecuteReaderAsync(token);
             return await r.ReadAsync(token) ? ReadInstallment(r, today) : null;
         }, ct);
+        return item is null ? throw ProblemException.NotFound() : Results.Ok(item);
     }
 
     private static FinancialInstallmentResponse ReadInstallment(NpgsqlDataReader r, DateOnly today)
@@ -121,6 +117,7 @@ public static partial class FinanceEndpoints
         var due = r.GetFieldValue<DateOnly>(10);
         var amt = r.GetDecimal(11);
         var paid = r.GetDecimal(12);
+        var credited = r.GetDecimal(18);
         var status = r.GetString(13);
         var overdue = status is ("open" or "partial") && due < today;
         return new FinancialInstallmentResponse(
@@ -137,8 +134,8 @@ public static partial class FinanceEndpoints
             DueDate: FormatDate(due),
             Amount: Money(amt),
             PaidAmount: Money(paid),
-            CreditedAmount: Money(r.GetDecimal(18)),
-            Remaining: Money(Math.Max(amt - paid - r.GetDecimal(18), 0m)),
+            CreditedAmount: Money(credited),
+            Remaining: Money(Math.Max(amt - paid - credited, 0m)),
             Status: status,
             Overdue: overdue,
             PaidAt: r.IsDBNull(14) ? null : FormatDate(r.GetFieldValue<DateOnly>(14)),

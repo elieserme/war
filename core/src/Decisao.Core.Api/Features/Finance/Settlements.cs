@@ -86,14 +86,19 @@ public static partial class FinanceEndpoints
             throw ProblemException.Invalid("items", "Informe ao menos uma parcela.");
         }
 
-        var touchedTitles = new Dictionary<Guid, CrudRecord>();
+        var batchTitles = id.HasValue ? null : new Dictionary<Guid, CrudRecord>();
         foreach (var it in itemsList)
         {
             await SettleInstallmentInTxAsync(
-                tx, it.InstallmentId, accountId, it.Amount, it.Expected, it.Interest, it.Fine, it.Discount, it.Fee,
-                paidAt, paymentMethodId, id.HasValue ? string.Empty : $"items[{it.Index}].", touchedTitles, ct);
+                tx, new FinanceKey(caller.TenantId, caller.CompanyUuid, it.InstallmentId, ct), accountId,
+                it.Amount, it.Expected, it.Interest, it.Fine, it.Discount, it.Fee,
+                paidAt, paymentMethodId, id.HasValue ? string.Empty : $"items[{it.Index}].", batchTitles);
         }
-        await AuditTouchedTitlesAsync(tx, touchedTitles, ct);
+        if (batchTitles is not null)
+        {
+            foreach (var (titleId, before) in batchTitles)
+                await AuditTitleAsync(tx, titleId, before, ct);
+        }
 
         var today = TodayLocal();
         var map = new Dictionary<Guid, FinancialInstallmentResponse>();

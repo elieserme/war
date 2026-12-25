@@ -1,0 +1,58 @@
+--- src/Decisao.Core.Api/Features/Finance/PurchaseCredits.cs
++++ src/Decisao.Core.Api/Features/Finance/PurchaseCredits.cs
+@@ -56 +56 @@
+-        await AuditTitleAsync(tx, titleId, before, ct);
++        await AuditTouchedTitlesAsync(tx, new() { [titleId] = before }, ct);
+--- src/Decisao.Core.Api/Features/Finance/SettlementPosting.cs
++++ src/Decisao.Core.Api/Features/Finance/SettlementPosting.cs
+@@ -9 +9 @@
+-    private static async Task AuditTitleAsync(DbWriteTx tx, Guid titleId, CrudRecord? before, CancellationToken ct)
++    private static async Task AuditTouchedTitlesAsync(DbWriteTx tx, Dictionary<Guid, CrudRecord> beforeByTitle, CancellationToken ct)
+@@ -11,5 +11,9 @@
+-        var after = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, tx.TenantId, TitleSpec, titleId, false, ct)
+-            ?? throw ProblemException.NotFound();
+-        var afterJson = GenericCrudEngine.BuildSnapshotJson(after);
+-        if (before is null || !string.Equals(GenericCrudEngine.BuildSnapshotJson(before), afterJson, StringComparison.Ordinal))
+-            await tx.AuditAsync("FinancialTitle", titleId, AuditRevType.Update, afterJson, ct);
++        foreach (var (titleId, before) in beforeByTitle)
++        {
++            var after = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, tx.TenantId, TitleSpec, titleId, false, ct);
++            if (after is null) continue;
++            var beforeJson = GenericCrudEngine.BuildSnapshotJson(before);
++            var afterJson = GenericCrudEngine.BuildSnapshotJson(after);
++            if (!string.Equals(beforeJson, afterJson, StringComparison.Ordinal))
++                await tx.AuditAsync("FinancialTitle", titleId, AuditRevType.Update, afterJson, ct);
++        }
+@@ -23 +27 @@
+-    private static async Task SettleInstallmentInTxAsync(
++    private static async Task<decimal> SettleInstallmentInTxAsync(
+@@ -36 +40 @@
+-        Dictionary<Guid, CrudRecord>? batchTitles)
++        Dictionary<Guid, CrudRecord> touchedTitles)
+@@ -56 +60 @@
+-        if (batchTitles is not null && !batchTitles.ContainsKey(part.TitleId))
++        if (!touchedTitles.ContainsKey(part.TitleId))
+@@ -59 +63 @@
+-            if (before is not null) batchTitles[part.TitleId] = before;
++            if (before is not null) touchedTitles[part.TitleId] = before;
+@@ -128,4 +132 @@
+-
+-        // A positive principal always changes the paid amount. Batches audit each title once after all items.
+-        if (batchTitles is null)
+-            await AuditTitleAsync(tx, part.TitleId, null, ct);
++        return netCash;
+--- src/Decisao.Core.Api/Features/Finance/Settlements.cs
++++ src/Decisao.Core.Api/Features/Finance/Settlements.cs
+@@ -89 +89 @@
+-        var batchTitles = id.HasValue ? null : new Dictionary<Guid, CrudRecord>();
++        var touchedTitles = new Dictionary<Guid, CrudRecord>();
+@@ -95,6 +95 @@
+-                paidAt, paymentMethodId, id.HasValue ? string.Empty : $"items[{it.Index}].", batchTitles);
+-        }
+-        if (batchTitles is not null)
+-        {
+-            foreach (var (titleId, before) in batchTitles)
+-                await AuditTitleAsync(tx, titleId, before, ct);
++                paidAt, paymentMethodId, id.HasValue ? string.Empty : $"items[{it.Index}].", touchedTitles);
+@@ -101,0 +97 @@
++        await AuditTouchedTitlesAsync(tx, touchedTitles, ct);

@@ -33,6 +33,9 @@ if [[ $mode == limited ]]; then grep -qx '10000 10000' "$group/cpu.max"; fi
 createdb saturation
 export PGDATABASE=saturation
 psql -Xq -v ON_ERROR_STOP=1 -f core/docker/local-access.sql
+if [[ ${BENCH_CONTROL:-} == settlement ]]; then
+    psql -Xq -v ON_ERROR_STOP=1 -c "alter database saturation set pg_stat_statements.track_planning = on"
+fi
 export MAIL_MOCK=true STORAGE_BACKEND=memory JOBS_ENABLED=false EXTERNAL_LOOKUPS_ENABLED=false
 export DATABASE_MAX_CONNECTIONS=20 JWT_PRIVATE_KEY_LOCATION=$tmp/key JWT_PUBLIC_KEY_LOCATION=$tmp/pub
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$tmp/key" 2>/dev/null
@@ -54,6 +57,16 @@ for bin in "$before" "$after"; do
     curl -fs "http://127.0.0.1:$PORT/health/ready" >/dev/null
 done
 psql -Xq -v ON_ERROR_STOP=1 -c "create extension pg_stat_statements"
+case ${BENCH_CONTROL:-} in
+    settlement)
+        node bench/mapper/finance/measure.mjs "${ports[@]}"
+        exit
+        ;;
+    print|finance)
+        node "bench/mapper/$BENCH_CONTROL/measure.mjs" "${ports[@]}"
+        exit
+        ;;
+esac
 if [[ ${BENCH_CONTROL:-} == search-scale ]]; then
     node bench/access/search/scale.mjs "${ports[@]}"
     exit

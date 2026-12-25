@@ -20,9 +20,17 @@ dotnet run --project src/Decisao.Core.Api -c Release --no-build
 
 ## Acesso a dados
 
+A [transação de escrita](src/Decisao.Core.Api/Infrastructure/Data/DbWriteTx.cs) cria a revisão e o primeiro registro de auditoria em uma instrução SQL. A CTE devolve o ID da revisão para as gravações seguintes. O [ensaio de revisão](../bench/audit/revision/README.md) compara o custo de gravar em dois comandos, em lote e com a CTE. O histórico por entidade continua separado dos gatilhos de `audit_logs`.
+
+A [baixa individual](src/Decisao.Core.Api/Features/Finance/SettlementPosting.cs) exige principal positivo e registra o estado final do título na mesma transação. Os lotes e os créditos de compra comparam os estados anterior e final. O [ensaio de auditoria](../bench/mapper/finance/AUDIT.md) verifica as revisões e mede o custo dessa leitura.
+
+A lista, o detalhe e a resposta da baixa usam o mesmo [leitor Npgsql de parcelas](src/Decisao.Core.Api/Features/Finance/Installments.cs) para construir a resposta diretamente, sem criar um objeto intermediário por linha. A baixa e o estorno usam consultas Dapper.AOT com `FOR UPDATE` na transação de escrita. O [ensaio financeiro](../bench/mapper/finance/README.md) registra o custo em alocações e verifica a repetição de operações entre versões.
+
+A [impressão de pedidos](src/Decisao.Core.Api/Features/Contracts/PrintParties.cs) usa quatro consultas Dapper.AOT de empresa, loja, parceiro e modelo. Venda e ordem de serviço usam os mesmos dados no documento e no contrato. O [ensaio de impressão](../bench/mapper/print/README.md) registra a redução de leituras e o custo em alocações.
+
 A [D59](../docs/architecture/DECISIONS.md) adota Npgsql como driver e Dapper.AOT para reduzir o mapeamento manual em leituras tipadas. O [extrato](src/Decisao.Core.Api/Features/Finance/AccountStatements.cs) carrega a conta e o saldo inicial com uma consulta tipada. O leitor Npgsql percorre os lançamentos do período e acumula créditos e débitos. A [DRE](src/Decisao.Core.Api/Features/Reports/DreReport.cs) consulta títulos e lançamentos agregados por categoria em uma única instrução. Os dois caminhos recebem o escopo autenticado e o cancelamento da requisição.
 
-O CRUD dinâmico, a gravação de itens em lote e as movimentações de estoque continuam com Npgsql direto. O [benchmark](../bench/mapper/README.md) compara os custos das duas abordagens. Para inspecionar os interceptores, acrescente `-p:EmitCompilerGeneratedFiles=true` ao comando de publicação e confira as chamadas em `Dapper.CodeAnalysis.DapperInterceptorGenerator` sob `obj/`. O [teste nativo](tests/native-smoke.sh) valida um lançamento no extrato e na DRE.
+O CRUD dinâmico, a gravação de itens em lote e as movimentações de estoque continuam com Npgsql direto. O [benchmark](../bench/mapper/README.md) compara os custos das duas abordagens. Para inspecionar os interceptores, acrescente `-p:EmitCompilerGeneratedFiles=true` ao comando de publicação e confira as chamadas em `Dapper.CodeAnalysis.DapperInterceptorGenerator` sob `obj/`. O [teste nativo](tests/native-smoke.sh) valida um lançamento no extrato e na DRE e verifica a reabertura de uma parcela após baixa parcial e estorno.
 
 ## Modelo e evolução
 

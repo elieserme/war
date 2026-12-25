@@ -53,7 +53,7 @@ public static partial class FinanceEndpoints
             amount -= credit;
         }
         await RefreshTitleStatusAsync(tx, titleId, ct);
-        await AuditTouchedTitlesAsync(tx, new() { [titleId] = before }, ct);
+        await AuditTitleAsync(tx, titleId, before, ct);
 
         // Only the paid excess becomes a supplier receivable. The receipt is the
         // source of every such title, so an operator can trace multiple refunds.

@@ -1,3 +1,4 @@
+using Dapper;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 
@@ -5,22 +6,23 @@ namespace Decisao.Core.Api.Features.Finance;
 
 public static partial class FinanceEndpoints
 {
-    private static async Task AuditTouchedTitlesAsync(DbWriteTx tx, Dictionary<Guid, CrudRecord> beforeByTitle, CancellationToken ct)
+    private static async Task AuditTitleAsync(DbWriteTx tx, Guid titleId, CrudRecord? before, CancellationToken ct)
     {
-        foreach (var (titleId, before) in beforeByTitle)
-        {
-            var after = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, tx.TenantId, TitleSpec, titleId, false, ct);
-            if (after is null) continue;
-            var beforeJson = GenericCrudEngine.BuildSnapshotJson(before);
-            var afterJson = GenericCrudEngine.BuildSnapshotJson(after);
-            if (!string.Equals(beforeJson, afterJson, StringComparison.Ordinal))
-                await tx.AuditAsync("FinancialTitle", titleId, AuditRevType.Update, afterJson, ct);
-        }
+        var after = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, tx.TenantId, TitleSpec, titleId, false, ct)
+            ?? throw ProblemException.NotFound();
+        var afterJson = GenericCrudEngine.BuildSnapshotJson(after);
+        if (before is null || !string.Equals(GenericCrudEngine.BuildSnapshotJson(before), afterJson, StringComparison.Ordinal))
+            await tx.AuditAsync("FinancialTitle", titleId, AuditRevType.Update, afterJson, ct);
     }
 
-    private static async Task<decimal> SettleInstallmentInTxAsync(
+    internal sealed record SettlementSource(Guid TitleId, string Kind, string Code, string Description,
+        Guid CategoryId, Guid? CostCenterId, Guid? PartnerId, string TitleStatus, decimal Amount,
+        decimal Paid, string Status, short Number, short Installments, decimal Credit);
+
+    [DapperAot]
+    private static async Task SettleInstallmentInTxAsync(
         DbWriteTx tx,
-        Guid installmentId,
+        FinanceKey key,
         Guid accountId,
         decimal? principalOverride,
         decimal? expectedRemaining,
@@ -31,61 +33,38 @@ public static partial class FinanceEndpoints
         DateOnly? paidAt,
         Guid? paymentMethodId,
         string fieldPrefix,
-        Dictionary<Guid, CrudRecord> touchedTitles,
-        CancellationToken ct)
+        Dictionary<Guid, CrudRecord>? batchTitles)
     {
-        Guid titleId, categoryId;
-        Guid? partnerId, costCenterId;
-        string kind, titleCode, titleDesc, titleStatus, instStatus;
-        short instNum, instCount;
-        decimal instAmount, instPaid, instCredit;
-
-        await using (var sel = tx.CreateCommand("""
-            select i.title_id, t.kind, t.code, t.description, t.category_id, t.cost_center_id, t.partner_id,
-                   t.status, i.amount, i.paid_amount, i.status, i.installment_number, i.installments_count, i.credited_amount
+        var ct = key.CancellationToken;
+        var part = await tx.Connection.QuerySingleOrDefaultAsync<SettlementSource>("""
+            select i.title_id as TitleId, t.kind, t.code, t.description, t.category_id as CategoryId,
+                   t.cost_center_id as CostCenterId, t.partner_id as PartnerId, t.status as TitleStatus,
+                   i.amount, i.paid_amount as Paid, i.status, i.installment_number as Number,
+                   i.installments_count as Installments, i.credited_amount as Credit
             from active_financial_installment i
-            join active_financial_title t on t.company_uuid = i.company_uuid and t.id = i.title_id
-            where i.tenant_id = public.core_tenant($1) and i.company_uuid = public.core_company($1) and i.id = $2
+            join active_financial_title t on t.tenant_id = i.tenant_id and t.company_uuid = i.company_uuid and t.id = i.title_id
+            where i.tenant_id = @TenantId and i.company_uuid = @CompanyUuid and i.id = @Id
             for update
-            """))
+            """, key, tx.Transaction);
+        if (part is null)
         {
-            sel.Parameters.AddWithValue(tx.TenantId);
-            sel.Parameters.AddWithValue(installmentId);
-            await using var r = await sel.ExecuteReaderAsync(ct);
-            if (!await r.ReadAsync(ct))
-            {
-                if (fieldPrefix.Length > 0)
-                    throw ProblemException.Invalid(fieldPrefix + "installmentId", "Parcela não encontrada.");
-                throw ProblemException.NotFound();
-            }
-            titleId = r.GetGuid(0);
-            kind = r.GetString(1);
-            titleCode = r.GetString(2);
-            titleDesc = r.GetString(3);
-            categoryId = r.GetGuid(4);
-            costCenterId = r.IsDBNull(5) ? null : r.GetGuid(5);
-            partnerId = r.IsDBNull(6) ? null : r.GetGuid(6);
-            titleStatus = r.GetString(7);
-            instAmount = r.GetDecimal(8);
-            instPaid = r.GetDecimal(9);
-            instStatus = r.GetString(10);
-            instNum = r.GetInt16(11);
-            instCount = r.GetInt16(12);
-            instCredit = r.GetDecimal(13);
+            if (fieldPrefix.Length > 0)
+                throw ProblemException.Invalid(fieldPrefix + "installmentId", "Parcela não encontrada.");
+            throw ProblemException.NotFound();
         }
 
-        if (!touchedTitles.ContainsKey(titleId))
+        if (batchTitles is not null && !batchTitles.ContainsKey(part.TitleId))
         {
-            var before = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, tx.TenantId, TitleSpec, titleId, false, ct);
-            if (before is not null) touchedTitles[titleId] = before;
+            var before = await GenericCrudEngine.FindRecordAsync(tx.Connection, tx.Transaction, tx.TenantId, TitleSpec, part.TitleId, false, ct);
+            if (before is not null) batchTitles[part.TitleId] = before;
         }
 
-        if (titleStatus == "cancelled" || instStatus == "cancelled")
-            throw ProblemException.Conflict("invalid_status", $"O título {titleCode} está cancelado.");
-        if (instStatus is not ("open" or "partial"))
+        if (part.TitleStatus == "cancelled" || part.Status == "cancelled")
+            throw ProblemException.Conflict("invalid_status", $"O título {part.Code} está cancelado.");
+        if (part.Status is not ("open" or "partial"))
             throw ProblemException.Conflict("invalid_status", "A parcela já está paga.");
 
-        var remaining = FinanceLedgerService.Scale2(instAmount - instPaid - instCredit);
+        var remaining = FinanceLedgerService.Scale2(part.Amount - part.Paid - part.Credit);
         if (expectedRemaining.HasValue && expectedRemaining.Value != remaining)
             throw ProblemException.Conflict("installment_changed", "O saldo da parcela mudou. Atualize a lista antes de continuar.");
         var principal = FinanceLedgerService.Scale2(principalOverride ?? remaining);
@@ -101,26 +80,26 @@ public static partial class FinanceEndpoints
         if (settleDate > today)
             throw ProblemException.Invalid(fieldPrefix + "paidAt", "A data da baixa não pode ser futura.");
 
-        var direction = kind == "receivable" ? FinanceLedgerService.Credit : FinanceLedgerService.Debit;
+        var direction = part.Kind == "receivable" ? FinanceLedgerService.Credit : FinanceLedgerService.Debit;
 
         await FinanceLedgerService.PostTransactionAsync(tx, new FinancePosting(
             AccountId: accountId,
             Direction: direction,
             Amount: netCash,
             Kind: "settlement",
-            Description: $"{titleDesc} ({instNum}/{instCount})",
+            Description: $"{part.Description} ({part.Number}/{part.Installments})",
             TransactionDate: settleDate,
-            CategoryId: categoryId,
-            CostCenterId: costCenterId,
-            PartnerId: partnerId,
-            InstallmentId: installmentId,
+            CategoryId: part.CategoryId,
+            CostCenterId: part.CostCenterId,
+            PartnerId: part.PartnerId,
+            InstallmentId: key.Id,
             PrincipalAmount: principal,
             InterestAmount: interest,
             FineAmount: fine,
             DiscountAmount: discount), ct);
 
-        var nextPaid = FinanceLedgerService.Scale2(instPaid + principal);
-        var nextInstStatus = nextPaid + instCredit >= instAmount ? "paid" : "partial";
+        var nextPaid = FinanceLedgerService.Scale2(part.Paid + principal);
+        var nextInstStatus = nextPaid + part.Credit >= part.Amount ? "paid" : "partial";
 
         await using (var updInst = tx.CreateCommand("""
             update active_financial_installment
@@ -141,12 +120,15 @@ public static partial class FinanceEndpoints
             updInst.Parameters.AddWithValue(tx.Now);
             updInst.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
             updInst.Parameters.AddWithValue(tx.TenantId);
-            updInst.Parameters.AddWithValue(installmentId);
+            updInst.Parameters.AddWithValue(key.Id);
             await updInst.ExecuteNonQueryAsync(ct);
         }
 
-        await RefreshTitleStatusAsync(tx, titleId, ct);
-        return netCash;
+        await RefreshTitleStatusAsync(tx, part.TitleId, ct);
+
+        // A positive principal always changes the paid amount. Batches audit each title once after all items.
+        if (batchTitles is null)
+            await AuditTitleAsync(tx, part.TitleId, null, ct);
     }
 
     private static async Task RefreshTitleStatusAsync(DbWriteTx tx, Guid titleId, CancellationToken ct)

@@ -86,6 +86,8 @@ public static partial class FinanceEndpoints
         reconciled, created_at, created_by
         """;
 
+    internal sealed record FinanceKey(Guid TenantId, Guid CompanyUuid, Guid Id, CancellationToken CancellationToken);
+
     private const string InstallmentSelectCols = """
         i.id, i.title_id, t.code, t.kind, t.description, t.partner_id, p.name, t.category_id,
         i.installment_number, i.installments_count, i.due_date, i.amount, i.paid_amount,
@@ -94,8 +96,8 @@ public static partial class FinanceEndpoints
 
     private const string InstallmentFromSql = """
         from active_financial_installment i
-        join active_financial_title t on t.company_uuid = i.company_uuid and t.id = i.title_id
-        left join active_partner p on p.company_uuid = t.company_uuid and p.id = t.partner_id
+        join active_financial_title t on t.tenant_id = i.tenant_id and t.company_uuid = i.company_uuid and t.id = i.title_id
+        left join active_partner p on p.tenant_id = t.tenant_id and p.company_uuid = t.company_uuid and p.id = t.partner_id
         """;
 
     private static DateOnly TodayLocal() => BusinessDate.Today;

@@ -64,6 +64,13 @@ start_api "$binary"
     -c 'select scriptname from dbup.schema_versions order by schemaversionsid' >"$temp/applied"
 diff -u "$temp/expected" "$temp/applied"
 curl -fsS -H "@$temp/auth" "$base/v1/auth/me" >/dev/null
+store=$(curl -fsS -H "@$temp/auth" "$base/v1/stores" | jq -er '.[0].id')
+customer=$(curl -fsS -H "@$temp/auth" "$base/v1/partners" --json '{"personType":"individual","name":"Print Test"}' | jq -er '.id')
+ticket=$(jq -nc --arg store "$store" --arg customer "$customer" \
+    '{storeId:$store, customerId:$customer, reportedIssue:"Test", equipments:[{equipmentType:"Test"}], items:[]}')
+order=$(curl -fsS -H "@$temp/auth" "$base/v1/service-orders" --json "$ticket" | jq -er '.id')
+curl -fsS -H "@$temp/auth" "$base/v1/service-orders/$order/print" |
+    jq -e '.company.document == "11222333000181" and .store.name != null and .customer.name == "Print Test" and (.contract.body | contains("Print Test"))'
 account=$(curl -fsS -H "@$temp/auth" "$base/v1/financial-accounts" | jq -er '.[] | select(.kind == "checking") | .id')
 category=$(curl -fsS -H "@$temp/auth" "$base/v1/financial-categories?code=1.01" | jq -er '.[0].id')
 entry=$(jq -nc --arg account "$account" --arg category "$category" \
@@ -75,6 +82,18 @@ curl -fsS -H "@$temp/auth" "$base/v1/reports/dre?dateFrom=$day&dateTo=$day" |
     jq -e '.rows[0].amount == "12.34" and .rows[-1].amount == "12.34"'
 curl -fsS -H "@$temp/auth" "$base/v1/reports/price-list?format=pdf" -o "$temp/report.pdf"
 test "$(head -c 5 "$temp/report.pdf")" = '%PDF-'
+
+title=$(jq -nc --arg category "$category" \
+    '{kind:"receivable",description:"Smoke",categoryId:$category,totalAmount:"10",installments:[{amount:"10",dueDate:"2025-01-01"}]}')
+part=$(curl -fsS -H "@$temp/auth" "$base/v1/financial-titles" --json "$title" | jq -er '.installments[0].id')
+installments="$base/v1/financial-installments"
+curl -fsS -H "@$temp/auth" "$installments?status=open" | jq -e --arg id "$part" 'any(.[]; .id == $id and .remaining == "10.00")'
+payment=$(jq -nc --arg account "$account" '{accountId:$account, amount:"4", expectedRemaining:"10"}')
+curl -fsS -H "@$temp/auth" "$installments/$part/settle" --json "$payment" | jq -e '.remaining == "6.00" and .status == "partial"'
+transactions="$base/v1/financial-transactions"
+settlement=$(curl -fsS -H "@$temp/auth" "$transactions?kind=settlement" | jq -er --arg id "$part" '.[] | select(.installmentId == $id) | .id')
+curl -fsS -H "@$temp/auth" "$transactions/$settlement/reverse" --json '{}' | jq -e '.amount == "4.00" and .kind == "reversal"'
+curl -fsS -H "@$temp/auth" "$installments/$part" | jq -e '.remaining == "10.00" and .status == "open" and .paidAt == null'
 
 "$engine" exec "$db" psql -v ON_ERROR_STOP=1 -U postgres -d smoke -c 'update plan set max_stores = 2 where is_default'
 curl -fsS -H "@$temp/auth" "$base/v1/companies" --json '{

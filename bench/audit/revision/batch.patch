@@ -1,0 +1,63 @@
+--- src/Decisao.Core.Api/Infrastructure/Data/DbWriteTx.cs
++++ src/Decisao.Core.Api/Infrastructure/Data/DbWriteTx.cs
+@@ -79,2 +79,4 @@
+-        const string firstRecord = """
+-            with revision as (
++        if (_revisionId is not long revId)
++        {
++            await using var batch = new NpgsqlBatch(Connection, Transaction);
++            var revision = CreateBatchCommand("""
+@@ -82,8 +84,21 @@
+-                values (public.core_company($1), $6, $7)
+-                returning company_uuid, id
+-            )
+-            insert into public.audit_record (company_uuid, revision_id, entity_type, entity_id, rev_type, data)
+-            select company_uuid, id, $2, $3, $4, $5 from revision
+-            returning revision_id
+-            """;
+-        const string nextRecord = """
++                values (public.core_company($1), $2, $3)
++                """);
++            revision.Parameters.AddWithValue(TenantId);
++            revision.Parameters.AddWithValue(Now.ToUnixTimeMilliseconds());
++            revision.Parameters.AddWithValue(NpgsqlDbType.Uuid, ActorId == Guid.Empty ? DBNull.Value : ActorId);
++            batch.BatchCommands.Add(revision);
++            var record = CreateBatchCommand("""
++                insert into public.audit_record (company_uuid, revision_id, entity_type, entity_id, rev_type, data)
++                values (public.core_company($1), currval('public.audit_revision_id_seq'), $2, $3, $4, $5)
++                returning revision_id
++                """);
++            record.Parameters.AddWithValue(TenantId);
++            record.Parameters.AddWithValue(entityType);
++            record.Parameters.AddWithValue(entityId);
++            record.Parameters.AddWithValue((short)revType);
++            record.Parameters.AddWithValue(NpgsqlDbType.Jsonb, jsonSnapshot);
++            batch.BatchCommands.Add(record);
++            _revisionId = (long)(await batch.ExecuteScalarAsync(ct))!;
++            return;
++        }
++        await using var cmd = CreateCommand("""
+@@ -91 +106 @@
+-            values (public.core_company($1), $6, $2, $3, $4, $5)
++            values (public.core_company($1), $2, $3, $4, $5, $6)
+@@ -98,3 +113 @@
+-            """;
+-
+-        await using var cmd = CreateCommand(_revisionId.HasValue ? nextRecord : firstRecord);
++            """);
+@@ -101,0 +115 @@
++        cmd.Parameters.AddWithValue(revId);
+@@ -105,11 +119,2 @@
+-        cmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, jsonSnapshot);
+-        if (_revisionId is long revisionId)
+-        {
+-            cmd.Parameters.AddWithValue(revisionId);
+-            await cmd.ExecuteNonQueryAsync(ct);
+-            return;
+-        }
+-
+-        cmd.Parameters.AddWithValue(Now.ToUnixTimeMilliseconds());
+-        cmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, ActorId == Guid.Empty ? DBNull.Value : ActorId);
+-        _revisionId = (long)(await cmd.ExecuteScalarAsync(ct))!;
++        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = jsonSnapshot });
++        await cmd.ExecuteNonQueryAsync(ct);

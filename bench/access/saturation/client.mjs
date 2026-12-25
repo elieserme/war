@@ -5,12 +5,13 @@ import { parentPort, workerData } from 'node:worker_threads'
 
 export const agent = new Agent({ keepAlive: true, maxFreeSockets: 64 })
 
-export function send(port, path, token, body, expected = 200) {
+export function send(port, path, token, body, expected = 200, onHeaders) {
     return new Promise((resolve, reject) => {
         const headers = { 'Accept-Encoding': 'gzip', 'Content-Type': 'application/json' }
         if (token) headers.Authorization = 'Bearer ' + token
         const req = request({ host: '127.0.0.1', port, path: '/v1/' + path,
             method: body ? 'POST' : 'GET', agent, headers }, res => {
+            onHeaders?.(res.headers)
             const parts = []
             res.on('error', reject)
             res.on('data', chunk => parts.push(chunk))

@@ -820,51 +820,13 @@ public static partial class ServiceOrdersParityEndpoints
             EnforceOrderVisibility(caller, order);
             await ServiceOrdersEndpoints.OrderSpec.Hooks.PreloadAsync(conn, null, caller, [order], token);
 
-            var company = await ContractsEndpoints.LoadCompanyPartyAsync(conn, caller.CompanyId, token);
-            var store = await ContractsEndpoints.LoadStorePartyAsync(conn, caller.CompanyId, order.GetGuid("storeId"), token);
+            var company = await ContractsEndpoints.LoadCompanyAsync(conn, caller, token);
+            var store = await ContractsEndpoints.LoadStoreAsync(conn, caller, order.GetGuid("storeId"), token);
 
-            JsonObject? customer = null;
-            string? customerAddr = null;
-            var custId = order.GetGuid("customerId");
-            if (custId.HasValue)
-            {
-                await using var cmd = new NpgsqlCommand("""
-                    select p.name, p.document, p.email, coalesce(p.phone, p.mobile),
-                           a.street, a.number, a.complement, a.district, a.city, a.state
-                    from active_partner p
-                    left join lateral (
-                        select street, number, complement, district, city, state
-                        from active_partner_address
-                        where company_uuid = p.company_uuid and partner_id = p.id
-                        order by is_default desc, (kind = 'main') desc, id
-                        limit 1
-                    ) a on true
-                    where p.tenant_id = public.core_tenant($1) and p.company_uuid = public.core_company($1) and p.id = $2
-                    """, conn);
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                cmd.Parameters.AddWithValue(custId.Value);
-                await using var r = await cmd.ExecuteReaderAsync(token);
-                if (await r.ReadAsync(token))
-                {
-                    var phone = order.GetString("contactPhone");
-                    if (string.IsNullOrWhiteSpace(phone) && !r.IsDBNull(3)) phone = r.GetString(3);
-                    customerAddr = ContractsEndpoints.FormatAddress(
-                        r.IsDBNull(4) ? null : r.GetString(4),
-                        r.IsDBNull(5) ? null : r.GetString(5),
-                        r.IsDBNull(6) ? null : r.GetString(6),
-                        r.IsDBNull(7) ? null : r.GetString(7),
-                        r.IsDBNull(8) ? null : r.GetString(8),
-                        r.IsDBNull(9) ? null : r.GetString(9));
-                    customer = new JsonObject
-                    {
-                        ["name"] = r.GetString(0),
-                        ["document"] = r.IsDBNull(1) ? null : r.GetString(1),
-                        ["email"] = r.IsDBNull(2) ? null : r.GetString(2),
-                        ["phone"] = phone,
-                        ["address"] = customerAddr
-                    };
-                }
-            }
+            var partner = await ContractsEndpoints.LoadPartnerAsync(conn, caller, order.GetGuid("customerId"), token);
+            var phone = order.GetString("contactPhone");
+            if (string.IsNullOrWhiteSpace(phone)) phone = partner?.Phone ?? partner?.Mobile ?? phone;
+            var customer = partner?.ToJson(phone);
 
             var eqSpec = ServiceOrdersEndpoints.OrderSpec.Children[0];
             var eqList = new List<string>(order.Children[0].Count);
@@ -902,12 +864,12 @@ public static partial class ServiceOrdersParityEndpoints
             };
 
             var contract = await ContractsEndpoints.BuildPrintContractAsync(
-                conn, caller.CompanyId, ContractsEndpoints.KindServiceOrder, order.GetGuid("storeId"), custId, extraValues, token);
+                conn, caller, ContractsEndpoints.KindServiceOrder, company, store, partner, extraValues, token);
 
             return new JsonObject
             {
-                ["company"] = company,
-                ["store"] = store,
+                ["company"] = company?.ToJson(),
+                ["store"] = store?.ToJson(),
                 ["customer"] = customer,
                 ["order"] = GenericCrudEngine.PresentRecord(caller, order, ctx.RequestServices),
                 ["totalInWords"] = totalInWords,

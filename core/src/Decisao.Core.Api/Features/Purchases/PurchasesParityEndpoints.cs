@@ -186,9 +186,9 @@ public static partial class PurchasesParityEndpoints
 
             caller.RequireStoreAccess(order.GetGuid("storeId"));
 
-            var company = await ContractsEndpoints.LoadCompanyPartyAsync(conn, caller.CompanyId, token);
-            var store = await ContractsEndpoints.LoadStorePartyAsync(conn, caller.CompanyId, order.GetGuid("storeId"), token);
-            var supplier = await ContractsEndpoints.LoadPartnerPartyAsync(conn, caller.CompanyId, order.GetGuid("supplierId"), token);
+            var company = await ContractsEndpoints.LoadCompanyAsync(conn, caller, token);
+            var store = await ContractsEndpoints.LoadStoreAsync(conn, caller, order.GetGuid("storeId"), token);
+            var supplier = await ContractsEndpoints.LoadPartnerAsync(conn, caller, order.GetGuid("supplierId"), token, supplier: true);
 
             string? paymentTermName = null;
             var termId = order.GetGuid("paymentTermId");
@@ -202,9 +202,9 @@ public static partial class PurchasesParityEndpoints
 
             return new JsonObject
             {
-                ["company"] = company,
-                ["store"] = store,
-                ["supplier"] = supplier,
+                ["company"] = company?.ToJson(),
+                ["store"] = store?.ToJson(),
+                ["supplier"] = supplier?.ToJson(supplier.Phone),
                 ["order"] = GenericCrudEngine.PresentRecord(caller, order, ctx.RequestServices),
                 ["paymentTerm"] = paymentTermName,
                 ["totalInWords"] = InWords.Of(order.GetDecimal("total"))

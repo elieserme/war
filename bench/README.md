@@ -1,5 +1,9 @@
 # bench
 
+O [ensaio financeiro](mapper/finance/README.md) compara latência, alocações e repetição de operações em parcelas, baixas e estornos.
+
+A [auditoria de leituras e impressão](mapper/print/README.md) mede o efeito de reutilizar dados em vendas, ordens de serviço e compras.
+
 A [pesquisa de produtos](access/search/README.md) compara contagem, página e planos SQL com mil, 10 mil e 100 mil produtos.
 
 O [ensaio por operação](access/operations/README.md) mede lista, busca e detalhe de produtos com pesos fixos de perfis e oito clientes.

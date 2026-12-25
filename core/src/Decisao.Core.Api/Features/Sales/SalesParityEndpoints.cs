@@ -375,23 +375,11 @@ public static class SalesParityEndpoints
             if (!SalesEndpoints.OrderSpec.Hooks.CanSee(caller, order))
                 throw ProblemException.NotFound();
 
-            var company = await ContractsEndpoints.LoadCompanyPartyAsync(conn, caller.CompanyId, token);
-            var store = await ContractsEndpoints.LoadStorePartyAsync(conn, caller.CompanyId, order.GetGuid("storeId"), token);
+            var company = await ContractsEndpoints.LoadCompanyAsync(conn, caller, token);
+            var store = await ContractsEndpoints.LoadStoreAsync(conn, caller, order.GetGuid("storeId"), token);
 
-            string? customerEmail = null, customerPhone = null;
             var customerId = order.GetGuid("customerId");
-            if (customerId.HasValue)
-            {
-                await using var cmd = new NpgsqlCommand("select email, phone from active_partner where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2", conn);
-                cmd.Parameters.AddWithValue(caller.CompanyId);
-                cmd.Parameters.AddWithValue(customerId.Value);
-                await using var r = await cmd.ExecuteReaderAsync(token);
-                if (await r.ReadAsync(token))
-                {
-                    customerEmail = r.IsDBNull(0) ? null : r.GetString(0);
-                    customerPhone = r.IsDBNull(1) ? null : r.GetString(1);
-                }
-            }
+            var partner = await ContractsEndpoints.LoadPartnerAsync(conn, caller, customerId, token);
 
             var cName = order.GetString("customerName");
             var cDoc = order.GetString("customerDocument");
@@ -399,8 +387,8 @@ public static class SalesParityEndpoints
             {
                 ["name"] = string.IsNullOrWhiteSpace(cName) ? "Consumidor final" : cName,
                 ["document"] = string.IsNullOrWhiteSpace(cDoc) ? null : cDoc,
-                ["email"] = customerEmail,
-                ["phone"] = customerPhone,
+                ["email"] = partner?.Email,
+                ["phone"] = partner?.Phone,
                 ["address"] = null
             };
 
@@ -496,12 +484,12 @@ public static class SalesParityEndpoints
                 extraValues["cliente.documento"] = ContractsEndpoints.FormatDocument(cDoc);
 
             var contract = await ContractsEndpoints.BuildPrintContractAsync(
-                conn, caller.CompanyId, ContractsEndpoints.KindSale, order.GetGuid("storeId"), customerId, extraValues, token);
+                conn, caller, ContractsEndpoints.KindSale, company, store, partner, extraValues, token);
 
             return new JsonObject
             {
-                ["company"] = company,
-                ["store"] = store,
+                ["company"] = company?.ToJson(),
+                ["store"] = store?.ToJson(),
                 ["customer"] = customer,
                 ["order"] = GenericCrudEngine.PresentRecord(caller, order, ctx.RequestServices),
                 ["payments"] = paymentsArr,

@@ -1,0 +1,58 @@
+--- src/Decisao.Core.Api/Infrastructure/Data/DbWriteTx.cs
++++ src/Decisao.Core.Api/Infrastructure/Data/DbWriteTx.cs
+@@ -73,0 +74,17 @@
++    public async Task<long> EnsureRevisionAsync(CancellationToken ct)
++    {
++        if (_revisionId.HasValue)
++            return _revisionId.Value;
++
++        await using var cmd = CreateCommand("""
++            insert into public.audit_revision (company_uuid, "timestamp", user_id)
++            values (public.core_company($1), $2, $3)
++            returning id
++            """);
++        cmd.Parameters.AddWithValue(TenantId);
++        cmd.Parameters.AddWithValue(Now.ToUnixTimeMilliseconds());
++        cmd.Parameters.AddWithValue(ActorId == Guid.Empty ? (object)DBNull.Value : ActorId);
++        _revisionId = (long)(await cmd.ExecuteScalarAsync(ct))!;
++        return _revisionId.Value;
++    }
++
+@@ -79,6 +96,2 @@
+-        const string firstRecord = """
+-            with revision as (
+-                insert into public.audit_revision (company_uuid, "timestamp", user_id)
+-                values (public.core_company($1), $6, $7)
+-                returning company_uuid, id
+-            )
++        var revId = await EnsureRevisionAsync(ct);
++        await using var cmd = CreateCommand("""
+@@ -86,6 +99 @@
+-            select company_uuid, id, $2, $3, $4, $5 from revision
+-            returning revision_id
+-            """;
+-        const string nextRecord = """
+-            insert into public.audit_record (company_uuid, revision_id, entity_type, entity_id, rev_type, data)
+-            values (public.core_company($1), $6, $2, $3, $4, $5)
++            values (public.core_company($1), $2, $3, $4, $5, $6)
+@@ -98,3 +106 @@
+-            """;
+-
+-        await using var cmd = CreateCommand(_revisionId.HasValue ? nextRecord : firstRecord);
++            """);
+@@ -101,0 +108 @@
++        cmd.Parameters.AddWithValue(revId);
+@@ -105,11 +112,2 @@
+-        cmd.Parameters.AddWithValue(NpgsqlDbType.Jsonb, jsonSnapshot);
+-        if (_revisionId is long revisionId)
+-        {
+-            cmd.Parameters.AddWithValue(revisionId);
+-            await cmd.ExecuteNonQueryAsync(ct);
+-            return;
+-        }
+-
+-        cmd.Parameters.AddWithValue(Now.ToUnixTimeMilliseconds());
+-        cmd.Parameters.AddWithValue(NpgsqlDbType.Uuid, ActorId == Guid.Empty ? DBNull.Value : ActorId);
+-        _revisionId = (long)(await cmd.ExecuteScalarAsync(ct))!;
++        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = jsonSnapshot });
++        await cmd.ExecuteNonQueryAsync(ct);

@@ -1,11 +1,13 @@
 # Custo da auditoria do Core em 24/12/2026
 
+O [ensaio de gravação da primeira revisão](revision/README.md) compara a implementação anterior com NpgsqlBatch e CTE.
+
 Medições locais do Core a partir de `b69fdd3d` em Linux x64, .NET 11 Release JIT e PostgreSQL 18.7. Os ensaios usam bancos descartáveis. As alterações experimentais de gatilhos e chaves estrangeiras ficam restritas aos bancos criados pelo executor.
 
 ## O que preservar
 
 - A [função de auditoria](../../core/src/Decisao.Core.Api/Migrations/0001_InitialCore.sql#L15) registra a mutação de cada linha em `audit_logs`, incluindo escritas SQL diretas, autor, ação e estados anterior e posterior filtrados. A função cobre 77 tabelas. Há também gravações fiscais explícitas.
-- A [sessão de escrita](../../core/src/Decisao.Core.Api/Infrastructure/Data/DbSession.cs#L269) cria uma revisão sob demanda e agrupa o estado da entidade por empresa e revisão. O [CRUD](../../core/src/Decisao.Core.Api/Infrastructure/Data/GenericCrudEngine.cs#L949) inclui os filhos no snapshot. Duas mudanças da mesma entidade na mesma revisão podem resultar em um único registro. O log por linha tem outra granularidade.
+- A [sessão de escrita](../../core/src/Decisao.Core.Api/Infrastructure/Data/DbWriteTx.cs#L74) cria uma revisão sob demanda e agrupa o estado da entidade por empresa e revisão. O [CRUD](../../core/src/Decisao.Core.Api/Infrastructure/Data/GenericCrudEngine.cs#L949) inclui os filhos no snapshot. Duas mudanças da mesma entidade na mesma revisão podem resultar em um único registro. O log por linha tem outra granularidade.
 - A [sincronização de exclusões](../../core/src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs#L459) usa o número da revisão como cursor. A lixeira e o histórico usam os snapshots para verificar visibilidade e montar a resposta. Uma restauração lógica aparece como `restore` no log e criação no fluxo de revisões. Preservar o tratamento de revisões antigas com exclusão física.
 
 ## Reprodução

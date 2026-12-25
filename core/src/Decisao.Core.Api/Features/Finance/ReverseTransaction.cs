@@ -1,3 +1,4 @@
+using Dapper;
 using Decisao.Core.Api.Features.Auth;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
@@ -8,6 +9,11 @@ namespace Decisao.Core.Api.Features.Finance;
 
 public static partial class FinanceEndpoints
 {
+    internal sealed record ReversalSource(Guid AccountId, string Direction, decimal Amount, string Description,
+        string Kind, Guid? CategoryId, Guid? CostCenterId, Guid? PartnerId, Guid? InstallmentId, Guid? TransferId,
+        Guid? CashSessionId, decimal? Principal, decimal? Interest, decimal? Fine, decimal? Discount, bool Reversed);
+
+    [DapperAot]
     private static async Task<IResult> ReverseTransactionAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "financial_transactions.reverse", ct);
@@ -19,61 +25,38 @@ public static partial class FinanceEndpoints
             var operation = FinancialOperation.From(tx, caller, body);
             if (await operation.ReplayAsync($"reverse/{id}", body, ct) is { } replay)
                 return replay;
-            Guid accountId;
-            string direction, description, kind;
-            decimal amount;
-            Guid? categoryId, costCenterId, partnerId, installmentId, transferId, cashSessionId;
-            decimal? principal, interest, fine, discount;
-            DateTimeOffset? reversedAt;
 
-            await using (var sel = tx.CreateCommand("""
-                select account_id, direction, amount, description, kind, category_id, cost_center_id, partner_id,
-                       installment_id, transfer_id, cash_session_id, principal_amount, interest_amount, fine_amount,
-                       discount_amount, reversed_at
-                from financial_transaction where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 for update
-                """))
-            {
-                sel.Parameters.AddWithValue(caller.CompanyId);
-                sel.Parameters.AddWithValue(id);
-                await using var r = await sel.ExecuteReaderAsync(ct);
-                if (!await r.ReadAsync(ct)) throw ProblemException.NotFound();
-                accountId = r.GetGuid(0);
-                direction = r.GetString(1);
-                amount = r.GetDecimal(2);
-                description = r.GetString(3);
-                kind = r.GetString(4);
-                categoryId = r.IsDBNull(5) ? null : r.GetGuid(5);
-                costCenterId = r.IsDBNull(6) ? null : r.GetGuid(6);
-                partnerId = r.IsDBNull(7) ? null : r.GetGuid(7);
-                installmentId = r.IsDBNull(8) ? null : r.GetGuid(8);
-                transferId = r.IsDBNull(9) ? null : r.GetGuid(9);
-                cashSessionId = r.IsDBNull(10) ? null : r.GetGuid(10);
-                principal = r.IsDBNull(11) ? null : r.GetDecimal(11);
-                interest = r.IsDBNull(12) ? null : r.GetDecimal(12);
-                fine = r.IsDBNull(13) ? null : r.GetDecimal(13);
-                discount = r.IsDBNull(14) ? null : r.GetDecimal(14);
-                reversedAt = r.IsDBNull(15) ? null : r.GetFieldValue<DateTimeOffset>(15);
-            }
+            var source = await tx.Connection.QuerySingleOrDefaultAsync<ReversalSource>("""
+                select account_id as AccountId, direction, amount, description, kind, category_id as CategoryId,
+                       cost_center_id as CostCenterId, partner_id as PartnerId, installment_id as InstallmentId,
+                       transfer_id as TransferId, cash_session_id as CashSessionId, principal_amount as Principal,
+                       interest_amount as Interest, fine_amount as Fine, discount_amount as Discount,
+                       reversed_at is not null as Reversed
+                from financial_transaction
+                where tenant_id = @TenantId and company_uuid = @CompanyUuid and id = @Id and deleted_at is null
+                for update
+                """, new FinanceKey(caller.TenantId, caller.CompanyUuid, id, ct), tx.Transaction)
+                ?? throw ProblemException.NotFound();
 
-            if (kind is "reversal" or "transfer")
-                throw ProblemException.Conflict("not_reversible", kind == "transfer" ? "Estorne a transferência excluindo-a." : "Um estorno não é estornado.");
-            if (reversedAt.HasValue)
+            if (source.Kind is "reversal" or "transfer")
+                throw ProblemException.Conflict("not_reversible", source.Kind == "transfer" ? "Estorne a transferência excluindo-a." : "Um estorno não é estornado.");
+            if (source.Reversed)
                 throw ProblemException.Conflict("already_reversed", "Este lançamento já foi estornado.");
 
-            var opposite = direction == FinanceLedgerService.Credit ? FinanceLedgerService.Debit : FinanceLedgerService.Credit;
+            var opposite = source.Direction == FinanceLedgerService.Credit ? FinanceLedgerService.Debit : FinanceLedgerService.Credit;
             reversalId = await FinanceLedgerService.PostTransactionAsync(tx, new FinancePosting(
-                AccountId: accountId,
+                AccountId: source.AccountId,
                 Direction: opposite,
-                Amount: amount,
+                Amount: source.Amount,
                 Kind: "reversal",
-                Description: $"Estorno: {description}",
+                Description: $"Estorno: {source.Description}",
                 TransactionDate: TodayLocal(),
-                CategoryId: categoryId,
-                CostCenterId: costCenterId,
-                PartnerId: partnerId,
-                InstallmentId: installmentId,
-                TransferId: transferId,
-                CashSessionId: cashSessionId,
+                CategoryId: source.CategoryId,
+                CostCenterId: source.CostCenterId,
+                PartnerId: source.PartnerId,
+                InstallmentId: source.InstallmentId,
+                TransferId: source.TransferId,
+                CashSessionId: source.CashSessionId,
                 ReversalOf: id), ct);
 
             await using (var mark = tx.CreateCommand("update financial_transaction set reversed_at = $1 where tenant_id = public.core_tenant($2) and company_uuid = public.core_company($2) and id = $3"))
@@ -84,13 +67,13 @@ public static partial class FinanceEndpoints
                 await mark.ExecuteNonQueryAsync(ct);
             }
 
-            if (kind == "settlement" && installmentId.HasValue)
+            if (source.Kind == "settlement" && source.InstallmentId is Guid installmentId)
             {
                 Guid? titleId = null;
                 await using (var tidCmd = tx.CreateCommand("select title_id from active_financial_installment where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = $2 for update"))
                 {
                     tidCmd.Parameters.AddWithValue(caller.CompanyId);
-                    tidCmd.Parameters.AddWithValue(installmentId.Value);
+                    tidCmd.Parameters.AddWithValue(installmentId);
                     if (await tidCmd.ExecuteScalarAsync(ct) is Guid g) titleId = g;
                 }
 
@@ -126,14 +109,14 @@ public static partial class FinanceEndpoints
                         where tenant_id = public.core_tenant($7) and company_uuid = public.core_company($7) and id = $8
                         """))
                     {
-                        updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(principal ?? 0m));
-                        updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(interest ?? 0m));
-                        updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(fine ?? 0m));
-                        updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(discount ?? 0m));
+                        updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(source.Principal ?? 0m));
+                        updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(source.Interest ?? 0m));
+                        updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(source.Fine ?? 0m));
+                        updInst.Parameters.AddWithValue(FinanceLedgerService.Scale2(source.Discount ?? 0m));
                         updInst.Parameters.AddWithValue(tx.Now);
                         updInst.Parameters.AddWithValue(tx.ActorId == Guid.Empty ? (object)DBNull.Value : tx.ActorId);
                         updInst.Parameters.AddWithValue(caller.CompanyId);
-                        updInst.Parameters.AddWithValue(installmentId.Value);
+                        updInst.Parameters.AddWithValue(installmentId);
                         await updInst.ExecuteNonQueryAsync(ct);
                     }
 
