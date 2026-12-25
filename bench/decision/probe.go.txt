@@ -1,0 +1,53 @@
+package server
+
+import (
+    "decisao/internal/core"
+    "decisao/internal/registers"
+    "github.com/gofiber/fiber/v3"
+)
+
+func probes(app *core.App, r *core.Router) {
+    ok := func(c fiber.Ctx) error {
+        c.Set("Content-Type","application/json")
+        return c.SendString(`{"ok":true}`)
+    }
+    r.GET("/bench/static", ok)
+    r.GET("/bench/jwt", func(c fiber.Ctx) error {
+        if err := app.ProbeClaims(c); err != nil {return err}
+        return ok(c)
+    })
+    for _, mode := range []string{"access","fresh","raw","mapped","full","uncached"} {
+        path := "/bench/"+mode
+        if mode!="access" && mode!="fresh" {path+="/:id"}
+        r.GET(path,func(c fiber.Ctx) error {
+            a := app
+            if mode=="fresh" || mode=="uncached" {
+                local:=*app
+                local.Accesses=core.NewAccesses()
+                a=&local
+            }
+            caller, company, err := a.Start(c, "products.read")
+            if err != nil {return err}
+            if mode=="access" || mode=="fresh" {return ok(c)}
+            id,err:=core.PathID(c,"id")
+            if err!=nil {return err}
+            if mode=="full" || mode=="uncached" {
+                view,err:=core.Answer(c.Context(),a,caller,&registers.Product,id)
+                if err!=nil {return err}
+                return core.OK(c,view)
+            }
+            var sku string
+            err=a.DB.Read(c.Context(),company,func(q core.Querier) error {
+                const sql="select sku from product where tenant_id=$1 and id=$2"
+                if mode=="raw" {return q.QueryRow(c.Context(),sql,q.TenantID(),id).Scan(&sku)}
+                rows,err:=q.Query(c.Context(),sql,q.TenantID(),id)
+                if err!=nil{return err}
+                defer rows.Close()
+                if !rows.Next(){return core.NotFound()}
+                return rows.Scan(&sku)
+            })
+            if err!=nil{return err}
+            return c.SendString(sku)
+        })
+    }
+}

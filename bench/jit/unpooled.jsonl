@@ -1,0 +1,106 @@
+{"api": "native", "case": "brand-create", "n": 50, "seconds": 0.38405, "rps": 130.19, "p50": 6.747, "p95": 13.177, "bytes": 75}
+{"api": "native", "case": "brand-update", "n": 50, "seconds": 0.34065, "rps": 146.78, "p50": 5.835, "p95": 15.644, "bytes": 0}
+{"api": "native", "case": "brand-delete", "n": 50, "seconds": 0.35258, "rps": 141.81, "p50": 6.11, "p95": 13.968, "bytes": 0}
+{"api": "native", "case": "brand-restore", "n": 50, "seconds": 0.39936, "rps": 125.2, "p50": 6.643, "p95": 13.989, "bytes": 76}
+{"api": "jit", "case": "brand-create", "n": 50, "seconds": 0.75606, "rps": 66.13, "p50": 13.58, "p95": 26.544, "bytes": 75}
+{"api": "jit", "case": "brand-update", "n": 50, "seconds": 0.67936, "rps": 73.6, "p50": 11.849, "p95": 26.527, "bytes": 0}
+{"api": "jit", "case": "brand-delete", "n": 50, "seconds": 0.67962, "rps": 73.57, "p50": 11.598, "p95": 27.072, "bytes": 0}
+{"api": "jit", "case": "brand-restore", "n": 50, "seconds": 0.89278, "rps": 56.0, "p50": 15.972, "p95": 32.04, "bytes": 76}
+{"api": "native", "case": "post-1", "n": 20, "seconds": 0.58193, "rps": 34.37, "p50": 29.603, "p95": 36.851, "bytes": 1632, "sales": 26, "revenue": 260, "ms": [34.754, 20.828, 28.052, 20.51, 43.306, 30.41, 33.281, 28.867, 28.336, 18.918, 29.132, 30.229, 32.792, 24.982, 31.99, 25.409, 36.851, 30.074, 31.123, 22.082]}
+{"api": "jit", "case": "post-1", "n": 20, "seconds": 0.81159, "rps": 24.64, "p50": 41.588, "p95": 45.449, "bytes": 1632, "sales": 26, "revenue": 260, "ms": [33.676, 32.609, 33.869, 41.231, 67.052, 38.866, 34.717, 43.456, 28.97, 45.449, 44.637, 41.097, 33.41, 44.355, 33.116, 44.435, 43.805, 41.944, 42.052, 42.846]}
+{"api": "native", "case": "post-10", "n": 20, "seconds": 1.48662, "rps": 13.45, "p50": 66.796, "p95": 115.025, "bytes": 5094, "sales": 51, "revenue": 2760, "ms": [67.577, 66.016, 60.455, 64.925, 88.848, 64.58, 57.576, 60.959, 86.005, 75.553, 69.385, 70.641, 108.726, 118.983, 81.507, 47.709, 62.107, 60.836, 115.025, 59.209]}
+{"api": "jit", "case": "post-10", "n": 20, "seconds": 1.73718, "rps": 11.51, "p50": 79.758, "p95": 107.571, "bytes": 5094, "sales": 51, "revenue": 2760, "ms": [67.46, 78.047, 74.112, 86.238, 68.939, 73.289, 94.912, 86.068, 107.571, 89.465, 78.603, 157.063, 101.797, 103.853, 92.159, 68.095, 73.974, 80.913, 77.621, 77.0]}
+{"api": "native", "case": "post-50", "n": 20, "seconds": 2.32333, "rps": 8.61, "p50": 119.127, "p95": 134.513, "bytes": 20535, "sales": 76, "revenue": 15260, "ms": [134.513, 125.394, 105.598, 125.238, 111.362, 119.0, 124.651, 109.275, 85.648, 103.053, 113.334, 116.402, 126.252, 122.249, 120.744, 119.254, 135.551, 132.588, 109.624, 83.599]}
+{"api": "jit", "case": "post-50", "n": 20, "seconds": 2.24919, "rps": 8.89, "p50": 118.357, "p95": 138.461, "bytes": 20535, "sales": 76, "revenue": 15260, "ms": [117.698, 121.214, 90.885, 101.308, 139.538, 121.054, 98.072, 124.566, 98.184, 138.088, 128.799, 119.017, 119.253, 124.69, 112.101, 94.39, 86.935, 96.502, 78.437, 138.461]}
+{"api": "native", "case": "post-100", "n": 20, "seconds": 3.04213, "rps": 6.57, "p50": 142.276, "p95": 206.99, "bytes": 39840, "sales": 101, "revenue": 40260, "ms": [135.732, 136.729, 125.909, 133.189, 125.842, 135.652, 141.094, 143.458, 132.902, 131.889, 148.882, 126.133, 206.99, 175.551, 145.405, 156.813, 170.641, 167.844, 182.478, 219.002]}
+{"api": "jit", "case": "post-100", "n": 20, "seconds": 3.26113, "rps": 6.13, "p50": 156.084, "p95": 207.66, "bytes": 39840, "sales": 101, "revenue": 40260, "ms": [167.263, 173.742, 153.401, 165.146, 164.697, 157.257, 151.399, 145.575, 145.02, 143.617, 155.162, 152.058, 143.519, 161.513, 146.106, 207.66, 169.145, 157.006, 143.257, 258.59]}
+{"api": "native", "case": "auth/me", "n": 2481, "seconds": 2.00198, "rps": 1239.27, "p50": 2.991, "p95": 4.653, "bytes": 534, "trial": 1}
+{"api": "jit", "case": "auth/me", "n": 2371, "seconds": 2.00301, "rps": 1183.72, "p50": 2.995, "p95": 5.861, "bytes": 534, "trial": 1}
+{"api": "jit", "case": "auth/me", "n": 2163, "seconds": 2.00466, "rps": 1078.99, "p50": 2.977, "p95": 7.281, "bytes": 534, "trial": 2}
+{"api": "native", "case": "auth/me", "n": 1399, "seconds": 2.00369, "rps": 698.21, "p50": 5.505, "p95": 7.545, "bytes": 534, "trial": 2}
+{"api": "native", "case": "auth/me", "n": 1462, "seconds": 2.00382, "rps": 729.61, "p50": 5.145, "p95": 8.084, "bytes": 534, "trial": 3}
+{"api": "jit", "case": "auth/me", "n": 2371, "seconds": 2.00237, "rps": 1184.09, "p50": 3.01, "p95": 5.38, "bytes": 534, "trial": 3}
+{"api": "jit", "case": "auth/me", "n": 2567, "seconds": 2.00396, "rps": 1280.96, "p50": 2.888, "p95": 4.686, "bytes": 534, "trial": 4}
+{"api": "native", "case": "auth/me", "n": 1480, "seconds": 2.00625, "rps": 737.69, "p50": 4.999, "p95": 9.263, "bytes": 534, "trial": 4}
+{"api": "native", "case": "products", "n": 507, "seconds": 2.03398, "rps": 249.26, "p50": 13.997, "p95": 31.802, "bytes": 13971, "trial": 1}
+{"api": "jit", "case": "products", "n": 469, "seconds": 2.00628, "rps": 233.77, "p50": 15.082, "p95": 33.34, "bytes": 13971, "trial": 1}
+{"api": "jit", "case": "products", "n": 994, "seconds": 2.00724, "rps": 495.21, "p50": 7.486, "p95": 15.161, "bytes": 13971, "trial": 2}
+{"api": "native", "case": "products", "n": 1024, "seconds": 2.01465, "rps": 508.28, "p50": 6.272, "p95": 20.2, "bytes": 13971, "trial": 2}
+{"api": "native", "case": "products", "n": 946, "seconds": 2.00501, "rps": 471.82, "p50": 7.821, "p95": 14.818, "bytes": 13971, "trial": 3}
+{"api": "jit", "case": "products", "n": 1108, "seconds": 2.00701, "rps": 552.06, "p50": 6.619, "p95": 12.883, "bytes": 13971, "trial": 3}
+{"api": "jit", "case": "products", "n": 542, "seconds": 2.01426, "rps": 269.08, "p50": 13.247, "p95": 29.005, "bytes": 13971, "trial": 4}
+{"api": "native", "case": "products", "n": 758, "seconds": 2.00971, "rps": 377.17, "p50": 10.177, "p95": 18.26, "bytes": 13971, "trial": 4}
+{"api": "native", "case": "product", "n": 1454, "seconds": 2.00473, "rps": 725.28, "p50": 4.643, "p95": 11.884, "bytes": 697, "trial": 1}
+{"api": "jit", "case": "product", "n": 901, "seconds": 2.0076, "rps": 448.8, "p50": 8.383, "p95": 16.59, "bytes": 697, "trial": 1}
+{"api": "jit", "case": "product", "n": 821, "seconds": 2.00863, "rps": 408.74, "p50": 9.398, "p95": 15.828, "bytes": 697, "trial": 2}
+{"api": "native", "case": "product", "n": 1278, "seconds": 2.00452, "rps": 637.56, "p50": 5.602, "p95": 12.83, "bytes": 697, "trial": 2}
+{"api": "native", "case": "product", "n": 1401, "seconds": 2.01021, "rps": 696.94, "p50": 5.174, "p95": 11.172, "bytes": 697, "trial": 3}
+{"api": "jit", "case": "product", "n": 1568, "seconds": 2.00313, "rps": 782.78, "p50": 4.114, "p95": 10.882, "bytes": 697, "trial": 3}
+{"api": "jit", "case": "product", "n": 1569, "seconds": 2.0076, "rps": 781.53, "p50": 4.01, "p95": 10.023, "bytes": 697, "trial": 4}
+{"api": "native", "case": "product", "n": 1187, "seconds": 2.00662, "rps": 591.54, "p50": 5.423, "p95": 14.682, "bytes": 697, "trial": 4}
+{"api": "native", "case": "stock", "n": 1166, "seconds": 2.00561, "rps": 581.37, "p50": 6.008, "p95": 12.937, "bytes": 7818, "trial": 1}
+{"api": "jit", "case": "stock", "n": 1080, "seconds": 2.01236, "rps": 536.68, "p50": 6.664, "p95": 14.441, "bytes": 7818, "trial": 1}
+{"api": "jit", "case": "stock", "n": 753, "seconds": 2.00719, "rps": 375.15, "p50": 10.059, "p95": 17.181, "bytes": 7818, "trial": 2}
+{"api": "native", "case": "stock", "n": 707, "seconds": 2.01473, "rps": 350.92, "p50": 10.953, "p95": 19.154, "bytes": 7818, "trial": 2}
+{"api": "native", "case": "stock", "n": 958, "seconds": 2.00876, "rps": 476.91, "p50": 7.748, "p95": 15.768, "bytes": 7818, "trial": 3}
+{"api": "jit", "case": "stock", "n": 1388, "seconds": 2.0022, "rps": 693.24, "p50": 5.282, "p95": 10.083, "bytes": 7818, "trial": 3}
+{"api": "jit", "case": "stock", "n": 1043, "seconds": 2.01101, "rps": 518.64, "p50": 7.101, "p95": 14.684, "bytes": 7818, "trial": 4}
+{"api": "native", "case": "stock", "n": 940, "seconds": 2.005, "rps": 468.83, "p50": 7.524, "p95": 17.714, "bytes": 7818, "trial": 4}
+{"api": "native", "case": "sales", "n": 129, "seconds": 2.0525, "rps": 62.85, "p50": 58.038, "p95": 111.428, "bytes": 796823, "trial": 1}
+{"api": "jit", "case": "sales", "n": 121, "seconds": 2.04311, "rps": 59.22, "p50": 63.514, "p95": 101.078, "bytes": 796823, "trial": 1}
+{"api": "jit", "case": "sales", "n": 135, "seconds": 2.04671, "rps": 65.96, "p50": 55.937, "p95": 94.769, "bytes": 796823, "trial": 2}
+{"api": "native", "case": "sales", "n": 98, "seconds": 2.03155, "rps": 48.24, "p50": 75.976, "p95": 131.314, "bytes": 796823, "trial": 2}
+{"api": "native", "case": "sales", "n": 110, "seconds": 2.03648, "rps": 54.01, "p50": 66.501, "p95": 118.687, "bytes": 796823, "trial": 3}
+{"api": "jit", "case": "sales", "n": 151, "seconds": 2.05323, "rps": 73.54, "p50": 50.976, "p95": 83.103, "bytes": 796823, "trial": 3}
+{"api": "jit", "case": "sales", "n": 133, "seconds": 2.03767, "rps": 65.27, "p50": 57.115, "p95": 98.152, "bytes": 796823, "trial": 4}
+{"api": "native", "case": "sales", "n": 119, "seconds": 2.04063, "rps": 58.32, "p50": 59.483, "p95": 115.673, "bytes": 796823, "trial": 4}
+{"api": "native", "case": "sale", "n": 684, "seconds": 2.00952, "rps": 340.38, "p50": 10.837, "p95": 20.461, "bytes": 1631, "trial": 1}
+{"api": "jit", "case": "sale", "n": 1068, "seconds": 2.00262, "rps": 533.3, "p50": 6.297, "p95": 17.043, "bytes": 1631, "trial": 1}
+{"api": "jit", "case": "sale", "n": 1507, "seconds": 2.00261, "rps": 752.52, "p50": 4.741, "p95": 9.431, "bytes": 1631, "trial": 2}
+{"api": "native", "case": "sale", "n": 1397, "seconds": 2.00411, "rps": 697.07, "p50": 5.199, "p95": 10.159, "bytes": 1631, "trial": 2}
+{"api": "native", "case": "sale", "n": 1329, "seconds": 2.00877, "rps": 661.6, "p50": 5.584, "p95": 10.827, "bytes": 1631, "trial": 3}
+{"api": "jit", "case": "sale", "n": 1107, "seconds": 2.00255, "rps": 552.8, "p50": 6.798, "p95": 13.066, "bytes": 1631, "trial": 3}
+{"api": "jit", "case": "sale", "n": 1102, "seconds": 2.01038, "rps": 548.15, "p50": 7.079, "p95": 12.897, "bytes": 1631, "trial": 4}
+{"api": "native", "case": "sale", "n": 844, "seconds": 2.01909, "rps": 418.01, "p50": 8.994, "p95": 17.376, "bytes": 1631, "trial": 4}
+{"api": "native", "case": "titles", "n": 589, "seconds": 2.01344, "rps": 292.53, "p50": 13.132, "p95": 21.454, "bytes": 20732, "trial": 1}
+{"api": "jit", "case": "titles", "n": 729, "seconds": 2.00832, "rps": 362.99, "p50": 10.592, "p95": 17.587, "bytes": 20732, "trial": 1}
+{"api": "jit", "case": "titles", "n": 737, "seconds": 2.00709, "rps": 367.2, "p50": 10.681, "p95": 17.029, "bytes": 20732, "trial": 2}
+{"api": "native", "case": "titles", "n": 629, "seconds": 2.01034, "rps": 312.88, "p50": 12.392, "p95": 20.266, "bytes": 20732, "trial": 2}
+{"api": "native", "case": "titles", "n": 502, "seconds": 2.01184, "rps": 249.52, "p50": 15.096, "p95": 26.615, "bytes": 20732, "trial": 3}
+{"api": "jit", "case": "titles", "n": 489, "seconds": 2.00886, "rps": 243.42, "p50": 15.469, "p95": 27.73, "bytes": 20732, "trial": 3}
+{"api": "jit", "case": "titles", "n": 894, "seconds": 2.00491, "rps": 445.9, "p50": 8.503, "p95": 15.09, "bytes": 20732, "trial": 4}
+{"api": "native", "case": "titles", "n": 910, "seconds": 2.00709, "rps": 453.39, "p50": 8.271, "p95": 14.95, "bytes": 20732, "trial": 4}
+{"api": "native", "case": "cash", "n": 697, "seconds": 2.00471, "rps": 347.68, "p50": 11.283, "p95": 18.726, "bytes": 311, "trial": 1}
+{"api": "jit", "case": "cash", "n": 813, "seconds": 2.00964, "rps": 404.55, "p50": 9.554, "p95": 17.607, "bytes": 311, "trial": 1}
+{"api": "jit", "case": "cash", "n": 968, "seconds": 2.00988, "rps": 481.62, "p50": 7.946, "p95": 14.516, "bytes": 311, "trial": 2}
+{"api": "native", "case": "cash", "n": 1048, "seconds": 2.00179, "rps": 523.53, "p50": 7.09, "p95": 14.096, "bytes": 311, "trial": 2}
+{"api": "native", "case": "cash", "n": 1113, "seconds": 2.00717, "rps": 554.51, "p50": 6.643, "p95": 12.64, "bytes": 311, "trial": 3}
+{"api": "jit", "case": "cash", "n": 893, "seconds": 2.00446, "rps": 445.51, "p50": 7.931, "p95": 17.237, "bytes": 311, "trial": 3}
+{"api": "jit", "case": "cash", "n": 652, "seconds": 2.01054, "rps": 324.29, "p50": 11.611, "p95": 21.149, "bytes": 311, "trial": 4}
+{"api": "native", "case": "cash", "n": 671, "seconds": 2.00322, "rps": 334.96, "p50": 11.645, "p95": 19.464, "bytes": 311, "trial": 4}
+{"api": "native", "case": "report", "n": 810, "seconds": 2.00516, "rps": 403.96, "p50": 9.424, "p95": 16.699, "bytes": 13086, "trial": 1}
+{"api": "jit", "case": "report", "n": 945, "seconds": 2.00672, "rps": 470.92, "p50": 8.079, "p95": 14.115, "bytes": 13086, "trial": 1}
+{"api": "jit", "case": "report", "n": 819, "seconds": 2.01063, "rps": 407.34, "p50": 8.849, "p95": 19.362, "bytes": 13086, "trial": 2}
+{"api": "native", "case": "report", "n": 740, "seconds": 2.01338, "rps": 367.54, "p50": 9.42, "p95": 24.968, "bytes": 13086, "trial": 2}
+{"api": "native", "case": "report", "n": 1081, "seconds": 2.00997, "rps": 537.82, "p50": 6.808, "p95": 12.807, "bytes": 13086, "trial": 3}
+{"api": "jit", "case": "report", "n": 1091, "seconds": 2.01173, "rps": 542.32, "p50": 6.876, "p95": 12.975, "bytes": 13086, "trial": 3}
+{"api": "jit", "case": "report", "n": 913, "seconds": 2.01143, "rps": 453.91, "p50": 7.913, "p95": 16.85, "bytes": 13086, "trial": 4}
+{"api": "native", "case": "report", "n": 798, "seconds": 2.01143, "rps": 396.73, "p50": 9.675, "p95": 17.279, "bytes": 13086, "trial": 4}
+{"api": "native", "case": "brands", "n": 1588, "seconds": 2.00562, "rps": 791.78, "p50": 4.46, "p95": 9.979, "bytes": 1531, "trial": 1}
+{"api": "jit", "case": "brands", "n": 936, "seconds": 2.00837, "rps": 466.05, "p50": 7.371, "p95": 17.85, "bytes": 1531, "trial": 1}
+{"api": "jit", "case": "brands", "n": 688, "seconds": 2.00486, "rps": 343.17, "p50": 10.51, "p95": 20.926, "bytes": 1531, "trial": 2}
+{"api": "native", "case": "brands", "n": 1445, "seconds": 2.00825, "rps": 719.53, "p50": 4.938, "p95": 10.538, "bytes": 1531, "trial": 2}
+{"api": "native", "case": "brands", "n": 1439, "seconds": 2.00578, "rps": 717.43, "p50": 4.837, "p95": 10.393, "bytes": 1531, "trial": 3}
+{"api": "jit", "case": "brands", "n": 1030, "seconds": 2.00107, "rps": 514.72, "p50": 7.258, "p95": 13.937, "bytes": 1531, "trial": 3}
+{"api": "jit", "case": "brands", "n": 1085, "seconds": 2.00299, "rps": 541.69, "p50": 6.974, "p95": 13.473, "bytes": 1531, "trial": 4}
+{"api": "native", "case": "brands", "n": 1450, "seconds": 2.00405, "rps": 723.54, "p50": 4.847, "p95": 10.601, "bytes": 1531, "trial": 4}
+{"api": "native", "case": "units", "n": 1651, "seconds": 2.00355, "rps": 824.04, "p50": 3.153, "p95": 12.414, "bytes": 1043, "trial": 1}
+{"api": "jit", "case": "units", "n": 1018, "seconds": 2.00988, "rps": 506.5, "p50": 6.344, "p95": 16.935, "bytes": 1043, "trial": 1}
+{"api": "jit", "case": "units", "n": 706, "seconds": 2.00209, "rps": 352.63, "p50": 10.331, "p95": 24.452, "bytes": 1043, "trial": 2}
+{"api": "native", "case": "units", "n": 2022, "seconds": 2.00692, "rps": 1007.51, "p50": 3.023, "p95": 9.219, "bytes": 1043, "trial": 2}
+{"api": "native", "case": "units", "n": 1891, "seconds": 2.00248, "rps": 944.33, "p50": 3.03, "p95": 10.434, "bytes": 1043, "trial": 3}
+{"api": "jit", "case": "units", "n": 1349, "seconds": 2.00488, "rps": 672.86, "p50": 4.484, "p95": 14.013, "bytes": 1043, "trial": 3}
+{"api": "jit", "case": "units", "n": 1245, "seconds": 2.01034, "rps": 619.3, "p50": 5.084, "p95": 13.418, "bytes": 1043, "trial": 4}
+{"api": "native", "case": "units", "n": 1468, "seconds": 2.00243, "rps": 733.11, "p50": 4.791, "p95": 11.725, "bytes": 1043, "trial": 4}
+{"api": "native", "case": "post-500", "n": 20, "seconds": 30.71411, "rps": 0.65, "p50": 1461.388, "p95": 1777.329, "bytes": 195042, "sales": 126, "revenue": 165260, "ms": [1416.024, 1430.557, 1524.237, 1309.538, 1416.041, 1609.515, 1451.657, 1423.192, 1669.728, 1647.048, 1471.118, 1584.589, 1371.195, 1397.711, 1777.329, 1583.821, 1384.305, 1353.025, 2418.484, 1474.993]}
+{"api": "jit", "case": "post-500", "n": 20, "seconds": 31.41727, "rps": 0.64, "p50": 1531.553, "p95": 1792.986, "bytes": 195042, "sales": 126, "revenue": 165260, "ms": [1595.973, 1532.276, 1653.264, 1333.798, 1455.21, 2489.541, 1661.05, 1368.213, 1570.005, 1438.603, 1442.566, 1739.705, 1739.145, 1434.497, 1792.986, 1530.83, 1316.566, 1417.787, 1598.64, 1306.614]}
