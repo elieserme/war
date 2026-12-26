@@ -1,12 +1,9 @@
 using System.ComponentModel.DataAnnotations;
-using Decisao.Core.Api.Features.Auth;
 using Decisao.Core.Api.Features.Finance;
-using Decisao.Core.Api.Features.Registers;
 using Decisao.Core.Api.Features.Stock;
 using Decisao.Core.Api.Infrastructure.Data;
 using Decisao.Core.Api.Infrastructure.Http;
 using Decisao.Core.Api.Infrastructure.Security;
-using Npgsql;
 
 namespace Decisao.Core.Api.Features.Purchases;
 
@@ -15,31 +12,6 @@ public sealed record ReceiptPortion(Guid LineId, decimal Quantity, decimal? Expe
 
 internal static class ReceiptReturns
 {
-    // Measures represent the entire line. Cumulative rounding prevents a negative last
-    // allocation on receipts with many small lines, and reconciles to the original cents.
-    internal static decimal[] Allocate(CrudRecord receipt, decimal extra, decimal[] totals, decimal[] quantities)
-    {
-        var spec = PurchasesEndpoints.ReceiptSpec.Children[0];
-        var rows = receipt.Children[0];
-        var weight = rows.Any(r => r.Get(spec, "weightKg") != null);
-        var volume = rows.Any(r => r.Get(spec, "volumeLiters") != null);
-        if (!weight && !volume) return PurchasesEndpoints.Apportion(extra, totals, quantities);
-        var key = weight ? "weightKg" : "volumeLiters";
-        var measures = rows.Select(r => r.Get(spec, key) as decimal? ?? 0m).ToArray();
-        if ((weight && volume) || measures.Any(n => n is <= 0 or > 99999999 || StockService.Scale(n, 4) != n))
-            throw ProblemException.Invalid("items", "Informe apenas peso ou apenas volume positivo em todos os itens.");
-        var sum = measures.Sum();
-        decimal accumulated = 0, previous = 0;
-        for (int i = 0; i < measures.Length; i++)
-        {
-            accumulated += measures[i];
-            var current = FinanceLedgerService.Scale2(extra * (accumulated / sum));
-            measures[i] = current - previous;
-            previous = current;
-        }
-        return measures;
-    }
-
     // Lock before comparing the client's balance. A retry after a lost response
     // cannot post a second movement or another credit against the same quantity.
     internal static async Task<IResult> PostAsync(HttpContext ctx, Guid id, ReceiptPortion body, DbSession db, CancellationToken ct)

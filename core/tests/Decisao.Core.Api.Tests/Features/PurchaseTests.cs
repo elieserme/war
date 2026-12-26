@@ -5,7 +5,7 @@ namespace Decisao.Core.Api.Tests.Features;
 
 /// <summary>Purchase orders and receipts (04 §7, §11.1, §11.5)</summary>
 [Collection("api")]
-public sealed class PurchaseTests(ApiFixture fixture)
+public sealed partial class PurchaseTests(ApiFixture fixture)
 {
     private const string InvoiceKey = "35261011444777000161550010000000011000000019";
 

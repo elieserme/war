@@ -62,6 +62,9 @@ internalGroup.MapPost("/nfce/sign", (Decisao.Core.Signing.SigningJob job) =>
     Results.Ok(LocalNfceSigner.Sign(job, Environment.GetEnvironmentVariable("FISCAL_A1_KEY"),
         Environment.GetEnvironmentVariable("FISCAL_A1_ROOTS_FILE"), Environment.GetEnvironmentVariable("FISCAL_A1_CRL_DIRECTORY"))));
 
+internalGroup.MapPost("/nfe/query", (InvoiceQuery req, UnimakeNfeService service) =>
+    Results.Ok(service.QueryInvoice(req)));
+
 internalGroup.MapPost("/nfe/emit", (EmitNfeRequest req, UnimakeNfeService service) =>
     Results.Ok(service.Emit(req)));
 

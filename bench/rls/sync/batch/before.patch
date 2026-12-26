@@ -1,6 +1,6 @@
---- src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs
-+++ src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs
-@@ -47,17 +47,18 @@
+--- src/Decisao.Core.Api/Features/Sync/Feed/SyncEntity.cs
++++ src/Decisao.Core.Api/Features/Sync/Feed/SyncEntity.cs
+@@ -19,17 +19,18 @@
      public string Permission => permission;
      public virtual string? AuditType => null;
 
@@ -22,7 +22,7 @@
      {
          var qb = new SqlQueryBuilder($"select t.updated_at, t.id from {table} t where t.tenant_id = ")
              .BindTenant(s.Caller, "t.");
-@@ -72,7 +73,14 @@
+@@ -44,7 +45,14 @@
                .Bind(last.Id)
                .Push(")");
          }
@@ -38,7 +38,9 @@
      }
 
      protected static async Task<List<Guid>> QueryAliveIdsAsync(
-@@ -99,12 +107,12 @@
+--- src/Decisao.Core.Api/Features/Sync/Feed/ResourceSyncEntity.cs
++++ src/Decisao.Core.Api/Features/Sync/Feed/ResourceSyncEntity.cs
+@@ -12,12 +12,12 @@
  {
      public override string? AuditType => spec.Entity;
 
@@ -54,7 +56,9 @@
 
      public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct)
      {
-@@ -129,15 +137,15 @@
+--- src/Decisao.Core.Api/Features/Sync/Feed/StockBalanceSyncEntity.cs
++++ src/Decisao.Core.Api/Features/Sync/Feed/StockBalanceSyncEntity.cs
+@@ -7,15 +7,15 @@
 
  public sealed class StockBalanceSyncEntity() : SyncEntity("stock_balance", "stock.read")
  {
@@ -73,7 +77,9 @@
 
      public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct)
      {
-@@ -178,8 +186,8 @@
+--- src/Decisao.Core.Api/Features/Sync/Feed/CashSessionSyncEntity.cs
++++ src/Decisao.Core.Api/Features/Sync/Feed/CashSessionSyncEntity.cs
+@@ -10,8 +10,8 @@
  {
      public override string? AuditType => "CashSession";
 
@@ -84,7 +90,7 @@
          {
              qb.Push(" and t.updated_at is not null and t.operator_id = ").Bind(s.Caller.UserId);
              if (s.Stores.Length > 0)
-@@ -188,7 +196,7 @@
+@@ -20,7 +20,7 @@
                  qb.Push(" and t.status = 'open'");
              else
                  qb.Push(" and (t.status = 'open' or t.opened_at >= ").Bind(DateTimeOffset.UtcNow.AddDays(-SyncFeed.Window)).Push(")");
@@ -93,7 +99,9 @@
 
      public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct)
      {
-@@ -267,29 +275,6 @@
+--- src/Decisao.Core.Api/Features/Sync/Feed/SyncFeed.cs
++++ src/Decisao.Core.Api/Features/Sync/Feed/SyncFeed.cs
+@@ -62,29 +62,6 @@
          }),
      ];
 
@@ -122,8 +130,10 @@
 -
      public static string ScopeOf(CallerContext caller, IReadOnlyList<Guid> stores, bool mobile, string generation)
      {
-         var sb = new StringBuilder(mobile ? "mobile|" : string.Empty);
-@@ -420,23 +405,21 @@
+         // Changes to the visible catalog invalidate the local mirror even when no row was edited.
+--- src/Decisao.Core.Api/Features/Sync/Feed/GetChanges.cs
++++ src/Decisao.Core.Api/Features/Sync/Feed/GetChanges.cs
+@@ -53,23 +53,21 @@
              var session = new SyncSessionContext(conn, tx, caller, ctx.RequestServices, stores, mobile);
 
              var checkpoint = await cursor.BindScopeAndCheckHistoryAsync(session, token);
@@ -148,18 +158,18 @@
 +                    more = true;
 +                    break;
 +                }
-+
+
 +                var after = cursor.Entities.GetValueOrDefault(entity.Name);
 +                var page = await entity.PageAsync(session, after, horizon, remaining + 1, token);
 +                var full = page.Count > remaining;
 +                if (full) page.RemoveAt(remaining);
-
++
 +                if (page.Count > 0)
 +                {
                      var views = await entity.PresentAsync(session, page.Select(p => p.Id).ToList(), token);
                      cursor.Entities[entity.Name] = page[^1];
                      foreach (var pos in page)
-@@ -448,6 +431,7 @@
+@@ -81,6 +79,7 @@
                          }
                      }
                  }

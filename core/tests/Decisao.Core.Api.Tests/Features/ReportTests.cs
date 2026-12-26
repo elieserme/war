@@ -10,7 +10,7 @@ namespace Decisao.Core.Api.Tests.Features;
 
 /// <summary>Reports in JSON, CSV and PDF from the same query, and the dashboard.</summary>
 [Collection("api")]
-public sealed class ReportTests(ApiFixture fixture)
+public sealed partial class ReportTests(ApiFixture fixture)
 {
     private TestApi Api => fixture.Api;
 
@@ -345,9 +345,15 @@ public sealed class ReportTests(ApiFixture fixture)
             ["dateFrom"] = today, ["dateTo"] = today, ["kind"] = "receivable", ["sessionId"] = session, ["countId"] = count, ["month"] = today[..7],
         };
         var catalog = (await Report(o, "/v1/reports")).AsArray();
-        Assert.Equal(16, catalog.Count);
+        Assert.Equal([
+            "price-list", "stock-position", "stock-valuation", "stock-movements", "low-stock", "inventory-count-sheet",
+            "abc-curve", "sales", "sales-orders", "commissions", "service-orders", "financial-titles", "cash-flow",
+            "dre", "aging", "cash-session"
+        ], catalog.All("id"));
         foreach (var entry in catalog)
         {
+            Assert.False(entry!.AsObject().ContainsKey("requiresCatalogScope"));
+            Assert.False(entry.AsObject().ContainsKey("requiresPeriod"));
             var id = entry.S("id");
             var query = "/v1/reports/" + id + "?";
             foreach (var param in entry!["params"]!.AsArray())

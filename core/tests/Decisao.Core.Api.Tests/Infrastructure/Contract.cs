@@ -72,6 +72,24 @@ public static class Contract
             Issue($"{method} {template} {status}: not JSON", where);
             return;
         }
+        // Alternative object responses use different required fields. Select the shape
+        // before checking its properties so an undocumented response cannot pass unchecked.
+        if (schema["oneOf"] is JsonArray alternatives)
+        {
+            var matches = alternatives.OfType<JsonObject>().Where(option =>
+            {
+                if (option["$ref"] is not JsonValue reference || value is not JsonObject map)
+                    return false;
+                var name = reference.GetValue<string>().Replace("#/components/schemas/", "");
+                return Schemas[name]?["required"] is JsonArray fields && fields.All(field => map.ContainsKey((string)field!));
+            }).ToArray();
+            if (matches.Length != 1)
+            {
+                Issue($"{method} {template} {status}: expected one matching response shape", where);
+                return;
+            }
+            schema = matches[0];
+        }
         Check(value, schema, $"{method} {template} {status}", where);
     }
 

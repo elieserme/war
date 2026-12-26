@@ -28,7 +28,7 @@ if sys.argv[2] == 'core':
     api = clone('core', 'core') / 'src/Decisao.Core.Api'
     shutil.copy(here / 'Probe.cs', api / 'Infrastructure/Data')
     mark(api / 'Program.cs', 'app.MapGet("/openapi', [('app.MapGet("/openapi', 'Probe.Map(app);\n')])
-    mark(api / 'Infrastructure/Data/GenericCrudEngine.cs', 'group.MapPost("",', [
+    mark(api / 'Infrastructure/Data/Crud/WriteEndpoints.cs', 'group.MapPost("",', [
         ('var caller =', 'var clock = new Probe.Steps();\n            '),
         *((key, 'clock.Mark();\n            ') for key in [
             'var body =', 'await using var tx =', 'if (spec.ClientIds', 'await InsertRecordAsync',

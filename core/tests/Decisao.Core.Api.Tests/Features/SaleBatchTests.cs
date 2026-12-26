@@ -161,4 +161,32 @@ public sealed partial class SalesTests
         Assert.Equal("1300.00", draft.S("total"));
         Assert.Equal("10.0000", await Available(owner, product));
     }
+
+    [Fact]
+    public async Task RepeatedCardPaymentsRoundEachFeeAndReverseBothSettlements()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var product = await Stocked(owner, "A", "20.20");
+        var card = await Method(owner, "credit_card");
+        var method = (await Api.Get("/v1/payment-methods/" + card, owner)).Expect(200);
+        method["feePercent"] = "3.5";
+        (await Api.Put("/v1/payment-methods/" + card, method, owner)).Expect(204);
+
+        var body = await Sale(owner, new { productId = product, quantity = "1" });
+        body["complete"] = true;
+        body["payments"] = Payments(new { paymentMethodId = card, amount = "10.10" },
+            new { paymentMethodId = card, amount = "10.10" });
+        var id = await Api.Create(owner, "/v1/sales-orders", body);
+        var account = method.S("financialAccountId");
+        var titles = (await Api.Get($"/v1/financial-titles?sourceType=sales_order&sourceId={id}", owner)).Expect(200);
+        Assert.Equal(2, titles.AsArray().Count);
+        Assert.All(titles.AsArray(), title =>
+            Assert.Equal("0.35", Assert.Single(title!["installments"]!.AsArray()).S("feeAmount")));
+        Assert.Equal("19.50", await Balance(owner, account));
+        Assert.Equal("9.0000", await Available(owner, product));
+
+        (await Api.Post($"/v1/sales-orders/{id}/cancel", new { reason = "Erro" }, owner)).Expect(200);
+        Assert.Equal("0.00", await Balance(owner, account));
+        Assert.Equal("10.0000", await Available(owner, product));
+    }
 }

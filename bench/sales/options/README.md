@@ -133,7 +133,7 @@ Na [rodada concorrente](concurrent.jsonl), cada caixa tem usuário, conexão e s
 
 Foram 532 vendas e 26.866 itens, sem divergências. O [monitor](waits.sql) amostrou sessões da API que aguardavam locks a cada 50 ms, inclusive no aquecimento. As 2.123 observações foram de comandos sobre `document_sequence`, sendo 1.232 de `transactionid` e 891 de `tuple`. Uma única espera pode aparecer em várias amostras. Essa contagem não representa incidentes independentes nem separa as chaves de numeração.
 
-Na versão inicial, o pedido solicitava número antes de validar cliente, loja, depósito e itens. O [método de numeração](../../../core/src/Decisao.Core.Api/Infrastructure/Data/DbWriteTx.cs#L46) incrementa uma linha na mesma transação. A venda também pode numerar o [título financeiro](../../../core/src/Decisao.Core.Api/Features/Finance/CreateTitle.cs#L41). A [nova ordem](../../../core/src/Decisao.Core.Api/Features/Sales/SalesEndpoints.cs#L1066) preserva os números já atribuídos, a numeração fiscal e o rollback. Os [testes de venda](../../../core/tests/Decisao.Core.Api.Tests/Features/SaleBatchTests.cs) cobrem a sequência bloqueada, o rollback e a repetição offline.
+Na versão inicial, o pedido solicitava número antes de validar cliente, loja, depósito e itens. O [método de numeração](../../../core/src/Decisao.Core.Api/Infrastructure/Data/DbWriteTx.cs#L46) incrementa uma linha na mesma transação. A venda também pode numerar o [título financeiro](../../../core/src/Decisao.Core.Api/Features/Finance/CreateTitle.cs#L41). A [nova ordem](../../../core/src/Decisao.Core.Api/Features/Sales/Validation/OrderHooks.cs) preserva os números já atribuídos, a numeração fiscal e o rollback. Os [testes de venda](../../../core/tests/Decisao.Core.Api.Tests/Features/SaleBatchTests.cs) cobrem a sequência bloqueada, o rollback e a repetição offline.
 
 Mesmo com quatro caixas, a vazão da venda de 100 itens ficou próxima da de um caixa. Aumentar o número de conexões ou o limite de escritas por tenant não resolve por si só a disputa pela mesma linha. Os tempos são locais e sensíveis à carga do host. Revalidar com múltiplas réplicas, caixas de lojas distintas e produtos diferentes antes de extrapolar para produção.
 
@@ -181,6 +181,14 @@ A consulta de [estornos](../../../core/src/Decisao.Core.Api/Features/Stock/Stock
 O índice isolado encolheu 86,8%, o conjunto 1,4%. A escrita da cópia ficou 9,5% mais rápida, o WAL caiu 8,3% e as buscas levaram 2,81 ms adicionais no total. Confirmar também consultas com `IS NULL` e a proporção de estornos antes de propor uma migração. A avaliação não removeu índices do Core.
 
 ## Reprodução
+
+Este ensaio altera trechos da versão anterior à separação das vendas e à adoção de Dapper.AOT. Para preparar os fontes do experimento, use uma cópia isolada da revisão correspondente. Para medir a API atual, use o [ensaio de caixas](../../checkouts/README.md).
+
+```bash
+reference=$(mktemp -d)
+git archive d5cf61b5 core bench | tar -x -C "$reference"
+cd "$reference"
+```
 
 Na raiz, com os [pré-requisitos do executor](../../audit/README.md#reprodução) e portas 18428 a 18431 livres, execute as rodadas separadamente. O executor cria e encerra um PostgreSQL 18 descartável por rodada. O teste de concorrência inclui observação de locks. O teste de um caixa inclui as medições SQL de atualização de saldo e índices.
 

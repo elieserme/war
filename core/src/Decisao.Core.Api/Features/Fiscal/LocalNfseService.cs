@@ -10,6 +10,8 @@ namespace Decisao.Core.Api.Features.Fiscal;
 
 public sealed partial class LocalNfseService(FiscalWorkerClient worker)
 {
+    internal void RequireConfigured() => worker.RequireConfigured();
+
     [GeneratedRegex(@":(\d{14})\b")]
     private static partial Regex SubjectCnpjRegex();
 

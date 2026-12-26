@@ -97,6 +97,7 @@ public sealed class FakeMercadoPago : IAsyncDisposable
     public List<string> Keys { get; } = [];
     public ConcurrentDictionary<string, JsonObject> Payments { get; } = new();
     public List<JsonObject> Refunds { get; } = [];
+    public Func<Task<bool>>? FailLookupAsync { get; set; }
     public string Url { get; private set; } = string.Empty;
 
     private FakeMercadoPago()
@@ -162,6 +163,11 @@ public sealed class FakeMercadoPago : IAsyncDisposable
             if (!Authorized(context))
             {
                 await Answer(context, 401, """{"message":"invalid token"}""");
+                return;
+            }
+            if (FailLookupAsync is { } fail && await fail())
+            {
+                await Answer(context, 503, """{"message":"Simulated outage"}""");
                 return;
             }
             if (!Payments.TryGetValue(id, out var payment))

@@ -20,9 +20,17 @@ public sealed class CatalogScopeTests(ApiFixture fixture)
         Assert.Equal([second], page.Expect(200).All("id"));
         Assert.Equal("2", page.Header("X-Total-Count"));
         Assert.Equal("2", (await api.Get(path + "/count", a)).Text);
+        var filtered = await api.Get(path + "?q=Alpha", a);
+        Assert.Equal([first], filtered.Expect(200).All("id"));
+        Assert.Equal("1", filtered.Header("X-Total-Count"));
+        Assert.Equal([first], (await api.Get(path + "/export?format=json&q=Alpha", a)).Expect(200).All("id"));
+        Assert.Equal("2", (await api.Get(path + "/count?q=Alpha", a)).Text);
         Assert.Equal([first, second], (await api.Get(path + "/export?format=json&sort=name", a)).Expect(200).All("id"));
         Assert.DoesNotContain("GAMMA", (await api.Get(path + "/export", a)).Text);
         (await api.Delete(path + "/" + first, a)).Expect(204);
+        Assert.Equal("1", (await api.Get(path + "/count", a)).Text);
+        Assert.Equal([second], (await api.Get(path, a)).Expect(200).All("id"));
+        Assert.Equal([second], (await api.Get(path + "/export?format=json", a)).Expect(200).All("id"));
         Assert.Equal([first], (await api.Get(path + "/trash", a)).Expect(200).All("data.id"));
         (await api.Post($"{path}/{first}/restore", new RawJson("null"), b)).Expect(404);
         var restored = (await api.Post($"{path}/{first}/restore", new RawJson("null"), a)).Expect(200);

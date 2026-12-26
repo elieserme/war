@@ -9,7 +9,7 @@ namespace Decisao.Core.Api.Tests.Features;
 /// each lot is, and its path from the purchase to the customer
 /// </summary>
 [Collection("api")]
-public sealed class TrackingTests(ApiFixture fixture)
+public sealed partial class TrackingTests(ApiFixture fixture)
 {
     private TestApi Api => fixture.Api;
 

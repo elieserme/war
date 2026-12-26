@@ -6,7 +6,7 @@ A [D64](../../../docs/architecture/DECISIONS.md) inclui `public.brand` e `public
 
 - No [detalhe](../../../core/src/Decisao.Core.Api/Infrastructure/Data/ChildReads.cs), um único lote define tenant e empresa localmente, lê a marca e carrega os modelos por posição e ID. Essa leitura também atende a resposta após uma gravação.
 - Na lista, o contexto da página expira ao terminar o primeiro lote. O segundo lote volta a definir as duas chaves antes de consultar os modelos e, quando necessário, o total. Uma página vazia além do fim ainda exige contagem. A lista mantém filtros explícitos e o vínculo de cada filho à marca.
-- As escritas usam a transação autenticada, incluindo a validação da referência de um produto, a auditoria e a exclusão lógica. A [sincronização](../../../core/src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs) continua apresentando os modelos dentro da marca, no contexto da transação da página. Os modelos não ganham uma entidade independente no cursor.
+- As escritas usam a transação autenticada, incluindo a validação da referência de um produto, a auditoria e a exclusão lógica. A [sincronização](../../../core/src/Decisao.Core.Api/Features/Sync/Feed/ResourceSyncEntity.cs) continua apresentando os modelos dentro da marca, no contexto da transação da página. Os modelos não ganham uma entidade independente no cursor.
 
 ## Homologação e reversão
 

@@ -34,8 +34,14 @@ As vendas usam um caixa e duas unidades de um único produto, pagamento em dinhe
 
 A partir da raiz, com os [requisitos do piloto](../README.md) e Go para compilar o cliente, prepare um diretório vazio e publique as quatro versões. O [executor](run.sh) cria um PostgreSQL descartável para cada fase. Use um novo diretório a cada medição.
 
+O protótipo injeta código na estrutura do CRUD anterior à divisão em arquivos. Para reproduzir os resultados, prepare a revisão original e os scripts do ensaio em diretório isolado. As operações abaixo leem o histórico do Git e preservam a árvore de trabalho.
+
 ```bash
 work=$(mktemp -d)
+mkdir "$work/reference"
+git archive 5aebab86 core | tar -x -C "$work/reference"
+git archive 87bf97b7 bench | tar -x -C "$work/reference"
+cd "$work/reference"
 python3 -B bench/jit/prepare.py "$work/pooled/core"
 python3 -B bench/jit/choices/prepare.py "$work" dapper
 python3 -B bench/jit/choices/prepare.py "$work" direct

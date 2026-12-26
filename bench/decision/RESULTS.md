@@ -11,7 +11,7 @@
 
 ## Como interpretar as vendas
 
-O [Go](../../archive/api/internal/sales/sales.go) chama Complete durante Validate. O [Core](../../core/src/Decisao.Core.Api/Features/Sales/SalesEndpoints.cs) chama CompleteOrderInTxAsync durante AfterCreate. O valor comparável é a soma dos três intervalos por venda, calculada antes da mediana. A linha agregada repete essas parcelas. O bloco consumiu 8,23 ms no Go e 18,98 ms no Core. A autorização ocupou 3,56% do tempo interno acumulado no Core. Otimizar apenas a autorização não resolveria o custo de gravação.
+O [Go](../../archive/api/internal/sales/sales.go) chama Complete durante Validate. O [Core](../../core/src/Decisao.Core.Api/Features/Sales/Validation/OrderHooks.cs) chama [CompleteOrderInTxAsync](../../core/src/Decisao.Core.Api/Features/Sales/Completion/CompleteOrder.cs) durante AfterCreate. O valor comparável é a soma dos três intervalos por venda, calculada antes da mediana. A linha agregada repete essas parcelas. O bloco consumiu 8,23 ms no Go e 18,98 ms no Core. A autorização ocupou 3,56% do tempo interno acumulado no Core. Otimizar apenas a autorização não resolveria o custo de gravação.
 
 As 400 vendas medidas retornaram HTTP 201. Preparação, aquecimento e medição fecharam com 310 vendas e R$ 6.200,00 por caixa. Confira o [método](README.md), as [amostras de vendas](sales.jsonl) e as [janelas de leitura](reads.jsonl). Nos cenários fresh e uncached, a coluna Core repete access e full, respectivamente.
 

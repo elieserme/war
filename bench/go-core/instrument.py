@@ -60,11 +60,13 @@ insert(api / 'Infrastructure/Security/MembershipReader.cs',
        'using var accessTime = new CatalogTiming.Span(0);\n        ', before=True)
 insert(data / 'FlatPageResult.cs', 'await using var reader = await batch.ExecuteReaderAsync(token);',
        'using var pageTime = new CatalogTiming.Span(1);\n            ', before=True)
-insert(data / 'FlatPageResult.cs', 'return await exact.CountAsync(token);',
-       'using var countTime = new CatalogTiming.Span(2);\n            ', before=True)
+insert(data / 'FlatPageResult.cs', 'exact.Add(countSql, where.Parameters);',
+       '\n            using var countTime = new CatalogTiming.Span(2);')
 insert(data / 'AuthorizedDetail.cs', 'await using (var reader = await cmd.ExecuteReaderAsync([',
        'using (new CatalogTiming.Span(1))\n            ', before=True)
-for index, method in enumerate(('internal static void ReadInto(', 'public static void WriteRecordJson('), 3):
-    path = data / 'GenericCrudEngine.cs'
+for index, (filename, method) in enumerate((
+        ('RecordReads.cs', 'internal static void ReadInto('),
+        ('JsonWriter.cs', 'public static void WriteRecordJson(')), 3):
+    path = data / 'Crud' / filename
     marker = next(line for line in path.read_text().splitlines() if method in line)
     insert(path, marker + '\n    {', f'\n        using var timing = new CatalogTiming.Span({index});')

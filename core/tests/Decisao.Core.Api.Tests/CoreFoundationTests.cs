@@ -441,17 +441,10 @@ public sealed class CoreFoundationTests
     [Fact]
     public void AppJsonContext_SerializesPhase5DtosWithoutReflection()
     {
-        var doc = new FiscalDocumentResponse(
-            "id-1", "nfe", "homologacao", "sales_order", "sale-1", "PV-000001", "authorized",
-            "1", "42", new string('3', 44), "135260000000001", null, "Cliente", 100m,
-            [new FiscalMessageItem("100", "Autorizado o uso da NF-e")],
-            true, true, "2026-05-10T15:00:00.000Z", "2026-05-10T15:00:01.000Z", null, null, "2026-05-10T15:00:00.000Z");
-
-        var json = JsonSerializer.Serialize(doc, AppJsonContext.Default.FiscalDocumentResponse);
-        var roundTrip = JsonSerializer.Deserialize(json, AppJsonContext.Default.FiscalDocumentResponse);
-        Assert.NotNull(roundTrip);
-        Assert.Equal("PV-000001", roundTrip!.SourceCode);
-        Assert.Single(roundTrip.Messages);
+        FiscalMessageItem[] messages = [new("100", "Autorizado o uso da NF-e")];
+        var json = JsonSerializer.Serialize(messages, AppJsonContext.Default.FiscalMessageItemArray);
+        var roundTrip = JsonSerializer.Deserialize(json, AppJsonContext.Default.FiscalMessageItemArray);
+        Assert.Equal(messages, roundTrip);
 
         var plan = new BillingPlanResponse("p1", "pro", "Pro", null, 199m, 10, 3, 500, true, true, false, 1);
         var sub = new BillingSubscriptionResponse(

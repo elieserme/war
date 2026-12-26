@@ -4,24 +4,9 @@ namespace Decisao.Core.Api.Tests.Features;
 
 /// <summary>Import of supplier NF-e XML into a purchase receipt.</summary>
 [Collection("api")]
-public sealed class NfeImportTests(ApiFixture fixture)
+public sealed partial class NfeImportTests(ApiFixture fixture)
 {
     private TestApi Api => fixture.Api;
-
-    private static string NumericCnpj()
-    {
-        var stem = Random.Shared.NextInt64(100_000_000_000, 999_999_999_999).ToString();
-        static int CheckDigit(string s, int[] w)
-        {
-            var sum = 0;
-            for (var i = 0; i < w.Length; i++) sum += (s[i] - '0') * w[i];
-            var rem = sum % 11;
-            return rem < 2 ? 0 : 11 - rem;
-        }
-        var d1 = CheckDigit(stem, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
-        var d2 = CheckDigit(stem + d1, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
-        return stem + d1 + d2;
-    }
 
     private static string AccessKey(string cnpj, int number)
     {
@@ -62,7 +47,7 @@ public sealed class NfeImportTests(ApiFixture fixture)
     public async Task TheNoteOfTheSupplierBecomesAReceipt()
     {
         var o = await Api.SignUp("Loja A");
-        var cnpj = NumericCnpj();
+        var cnpj = Values.NumericCnpj();
         var key = AccessKey(cnpj, 1234);
         var xml = SupplierNote(key, cnpj, o.CompanyId);
         var soda = await Api.Create(o, "/v1/products", new
@@ -134,7 +119,7 @@ public sealed class NfeImportTests(ApiFixture fixture)
         Assert.Equal(receipt.S("id"), again.S("receipt.id"));
         Assert.Equal(cup.S("id"), again.S("items.1.product.id"));
         Assert.Equal("history", again.S("items.1.match"));
-        var other = (await Api.Post("/v1/purchase-receipts/parse-nfe-xml", new { xml = SupplierNote(key, cnpj, NumericCnpj()) }, o)).Expect(200);
+        var other = (await Api.Post("/v1/purchase-receipts/parse-nfe-xml", new { xml = SupplierNote(key, cnpj, Values.NumericCnpj()) }, o)).Expect(200);
         Assert.Equal("false", other.S("forThisCompany"));
         (await Api.Post("/v1/purchase-receipts/parse-nfe-xml", new { xml = "<nota/>" }, o)).Invalid("xml");
         (await Api.Post("/v1/purchase-receipts/parse-nfe-xml", new { xml = "não é xml" }, o)).Invalid("xml");
@@ -145,7 +130,7 @@ public sealed class NfeImportTests(ApiFixture fixture)
         var otherKey = AccessKey(cnpj, 1235);
         (await Api.Post("/v1/purchase-receipts/import-nfe", new
         {
-            xml = SupplierNote(otherKey, NumericCnpj(), o.CompanyId), warehouseId = warehouse, items = both,
+            xml = SupplierNote(otherKey, Values.NumericCnpj(), o.CompanyId), warehouseId = warehouse, items = both,
         }, keeper)).Expect(403);
         (await Api.Post("/v1/purchase-receipts/import-nfe", new
         {

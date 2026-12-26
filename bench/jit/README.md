@@ -17,8 +17,14 @@ Veja os [quatro experimentos de decisão](choices/RESULTS.md), a [comparação d
 
 Requisitos incluem SDK .NET 11.0.101, Python 3, PostgreSQL cliente, OpenSSL, curl e Podman com a imagem `postgres:18-alpine`. Os testes usam contas locais em bancos descartáveis, provedores simulados e as migrations da própria versão. A partir da raiz, use um diretório de trabalho novo. O primeiro publish pode ser omitido se já existir um binário da D66 idêntico ao da referência.
 
+O protótipo injeta código na estrutura do CRUD anterior à divisão em arquivos. Para reproduzir os resultados, prepare a revisão original e os scripts do ensaio em diretório isolado. As operações abaixo leem o histórico do Git e preservam a árvore de trabalho.
+
 ```bash
 work=$(mktemp -d)
+mkdir "$work/reference"
+git archive 5aebab86 core | tar -x -C "$work/reference"
+git archive 87bf97b7 bench | tar -x -C "$work/reference"
+cd "$work/reference"
 python3 -B bench/jit/prepare.py "$work/core"
 (cd core && dotnet publish src/Decisao.Core.Api -c Release -r linux-x64 -o "$work/native")
 (cd "$work/core" && dotnet build tests/Decisao.Core.Api.Tests -c Release && dotnet publish src/Decisao.Core.Api -c Release --no-restore -o "$work/out")

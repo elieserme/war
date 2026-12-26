@@ -115,6 +115,8 @@ public sealed record SealedCertificatePayload(
 
 // ---- Additional IPC contracts for Decisao.Core.FiscalWorker (Unimake.DFe)
 
+public sealed record WorkerInvoiceQuery(string AccessKey, bool Production, string PfxBase64, string Password);
+
 public sealed record WorkerEmitNfeRequest(
     [property: JsonPropertyName("ufCode")] int UfCode,
     [property: JsonPropertyName("model")] int Model,
@@ -184,61 +186,6 @@ public sealed record EmitFiscalRequest(
     string? ServiceCode = null,
     decimal? IssRate = null);
 
-public sealed record CancelFiscalDocumentRequest(
-    [property: Required, StringLength(255, MinimumLength = 15)] string Reason);
-
-public sealed record CartaCorrecaoRequest(
-    [property: Required, StringLength(1000, MinimumLength = 15)] string Correction);
-
-public sealed record InutilizarNumeracaoRequest(
-    short Model,
-    [property: Range(1, 999)] short Series,
-    [property: Range(1, 999999999)] int NumberStart,
-    [property: Range(1, 999999999)] int NumberEnd,
-    short? Year,
-    [property: Required, StringLength(255, MinimumLength = 15)] string Reason);
-
 public sealed record FiscalMessageItem(
     [property: JsonPropertyName("code")] string Code,
     [property: JsonPropertyName("message")] string Message);
-
-public sealed record FiscalDocumentResponse(
-    [property: JsonPropertyName("id")] string Id,
-    [property: JsonPropertyName("kind")] string Kind,
-    [property: JsonPropertyName("environment")] string Environment,
-    [property: JsonPropertyName("sourceType")] string SourceType,
-    [property: JsonPropertyName("sourceId")] string SourceId,
-    [property: JsonPropertyName("sourceCode")] string SourceCode,
-    [property: JsonPropertyName("status")] string Status,
-    [property: JsonPropertyName("series")] string? Series,
-    [property: JsonPropertyName("number")] string? Number,
-    [property: JsonPropertyName("accessKey")] string? AccessKey,
-    [property: JsonPropertyName("verificationCode")] string? VerificationCode,
-    [property: JsonPropertyName("linkUrl")] string? LinkUrl,
-    [property: JsonPropertyName("customerName")] string? CustomerName,
-    [property: JsonPropertyName("amount")] decimal Amount,
-    [property: JsonPropertyName("messages")] FiscalMessageItem[] Messages,
-    [property: JsonPropertyName("hasXml")] bool HasXml,
-    [property: JsonPropertyName("hasPdf")] bool HasPdf,
-    [property: JsonPropertyName("issuedAt")] string? IssuedAt,
-    [property: JsonPropertyName("authorizedAt")] string? AuthorizedAt,
-    [property: JsonPropertyName("cancelReason")] string? CancelReason,
-    [property: JsonPropertyName("cancelledAt")] string? CancelledAt,
-    [property: JsonPropertyName("createdAt")] string? CreatedAt);
-
-public sealed record FiscalEventResponse(
-    [property: JsonPropertyName("id")] string Id,
-    [property: JsonPropertyName("kind")] string Kind,
-    [property: JsonPropertyName("environment")] string Environment,
-    [property: JsonPropertyName("documentId")] string? DocumentId,
-    [property: JsonPropertyName("sequence")] short? Sequence,
-    [property: JsonPropertyName("model")] short Model,
-    [property: JsonPropertyName("series")] short? Series,
-    [property: JsonPropertyName("numberStart")] int? NumberStart,
-    [property: JsonPropertyName("numberEnd")] int? NumberEnd,
-    [property: JsonPropertyName("year")] short? Year,
-    [property: JsonPropertyName("text")] string Text,
-    [property: JsonPropertyName("status")] string Status,
-    [property: JsonPropertyName("protocol")] string? Protocol,
-    [property: JsonPropertyName("messages")] FiscalMessageItem[] Messages,
-    [property: JsonPropertyName("createdAt")] string CreatedAt);

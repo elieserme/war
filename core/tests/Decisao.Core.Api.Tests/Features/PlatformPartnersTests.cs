@@ -6,7 +6,7 @@ namespace Decisao.Core.Api.Tests.Features;
 
 /// <summary>The partners of the platform, their commissions and payouts, the dashboard and the reports (10 §3.5, §4.2)</summary>
 [Collection("api")]
-public sealed class PlatformPartnersTests(ApiFixture fixture)
+public sealed partial class PlatformPartnersTests(ApiFixture fixture)
 {
     private TestApi Api => fixture.Api;
 

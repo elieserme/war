@@ -1,6 +1,6 @@
 /**
  * Importar NF-e (/purchasing/receipts/import, 04 §7): the note of the supplier, from its XML or
- * fetched by its key from the SEFAZ; then each item is linked to a product of the company (the
+ * retrieved by key from company storage; then each item is linked to a product of the company (the
  * one the API found is suggested) or marked to be registered from the note, and the import makes
  * the draft receipt, the products marked and the supplier when new, in one transaction.
  */
@@ -67,10 +67,16 @@ function NoteSource({ onRead }: { onRead: (preview: NfePreview) => void }) {
     onSuccess: onRead,
   });
   const fetchByKey = useMutation({
-    mutationFn: () => api.post<NfePreview>('/purchase-receipts/nfe-by-key', { key: key.replace(/\D/g, '') }),
-    onSuccess: onRead,
+    mutationFn: (key: string) => api.post<NfePreview | { key: string; receipt: NfePreview['receipt'] }>(
+      '/purchase-receipts/nfe-by-key', { key },
+    ),
+    onSuccess: (result) => {
+      if ('items' in result) onRead(result);
+    },
   });
   const digits = key.replace(/\D/g, '');
+
+  const lookup = fetchByKey.data?.key === digits && !('items' in fetchByKey.data) ? fetchByKey.data : null;
 
   async function read(file: File | undefined) {
     if (!file) return;
@@ -146,17 +152,24 @@ function NoteSource({ onRead }: { onRead: (preview: NfePreview) => void }) {
                   placeholder="0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000"
                   value={key}
                   onChange={(event) => setKey(event.target.value)}
-                  onKeyDown={(event) => event.key === 'Enter' && digits.length === 44 && fetchByKey.mutate()}
+                  disabled={fetchByKey.isPending}
+                  onKeyDown={(event) => event.key === 'Enter' && digits.length === 44 && fetchByKey.mutate(digits)}
                 />
-                <Button type="button" disabled={digits.length !== 44 || fetchByKey.isPending} onClick={() => fetchByKey.mutate()}>
+                <Button type="button" disabled={digits.length !== 44 || fetchByKey.isPending} onClick={() => fetchByKey.mutate(digits)}>
                   {fetchByKey.isPending ? <LoaderCircle className="animate-spin" /> : <Search />} Buscar
                 </Button>
               </div>
             </Field>
             <p className="text-xs text-muted-foreground">
-              {digits.length}/44 dígitos. A nota é buscada na SEFAZ com o certificado digital da empresa (Configurações › Fiscal). Na primeira busca de uma nota, a SEFAZ pode
-              pedir alguns minutos para liberar o XML.
+              {digits.length}/44 dígitos. A busca consulta os recebimentos e os arquivos da empresa.
             </p>
+            {lookup && (
+              <FormAlert variant="info" message={lookup.receipt ? (
+                <>Nota vinculada ao recebimento{' '}
+                  <Link className="underline" to={`/purchasing/receipts/${lookup.receipt.id}`}>{lookup.receipt.code}</Link>.
+                </>
+              ) : 'Chave válida. Para importar a nota, selecione o arquivo na aba Arquivo XML.'} />
+            )}
           </TabsContent>
         </Tabs>
       </CardContent>
@@ -315,7 +328,7 @@ function NoteReview({ preview, onBack }: { preview: NfePreview & { duplicate?: b
   });
   const errors = errorsOf(save.error);
   const uncertain = save.isError && (!(save.error instanceof ApiError) || save.error.status >= 500 || save.error.status === 408);
-  const conflict = save.error instanceof ApiError && ['operation_conflict', 'duplicate_invoice'].includes(save.error.code ?? '');
+  const conflict = save.error instanceof ApiError && ['operation_conflict', 'duplicate_invoice', 'nfe_already_received'].includes(save.error.code ?? '');
 
   const set = (index: number, patch: Partial<NfeChoice>) => setChoices((list) => list.map((choice, i) => (i === index ? { ...choice, ...patch } : choice)));
   const pending = choices.filter(unresolved).length;

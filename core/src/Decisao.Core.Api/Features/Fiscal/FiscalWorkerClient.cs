@@ -97,6 +97,10 @@ public sealed class FiscalWorkerClient
         PostJsonAsync("/internal/nfce/sign", job, AppJsonContext.Default.SigningJob,
             AppJsonContext.Default.SigningResult, "SignNfce", ct);
 
+    public Task<WorkerEmitNfeResponse> QueryInvoiceAsync(WorkerInvoiceQuery query, CancellationToken ct) =>
+        PostJsonAsync("/internal/nfe/query", query, AppJsonContext.Default.WorkerInvoiceQuery,
+            AppJsonContext.Default.WorkerEmitNfeResponse, "QueryInvoice", ct);
+
     public Task<WorkerEmitNfeResponse> EmitNfeAsync(WorkerEmitNfeRequest payload, CancellationToken ct = default) =>
         PostJsonAsync(
             "/internal/nfe/emit",
@@ -141,6 +145,13 @@ public sealed class FiscalWorkerClient
         PostJsonAsync("/internal/nfse/execute", request, AppJsonContext.Default.MunicipalRequest,
             AppJsonContext.Default.MunicipalResult, request.Action, ct);
 
+    internal void RequireConfigured()
+    {
+        if (string.IsNullOrEmpty(_settings.FiscalWorkerUrl) || string.IsNullOrWhiteSpace(_settings.FiscalWorkerSecret))
+            throw ProblemException.Unavailable("fiscal_worker_unavailable", "Worker fiscal indisponível",
+                "Configure o endereço e o segredo do worker fiscal.");
+    }
+
     private async Task<TResp> PostJsonAsync<TReq, TResp>(
         string path,
         TReq payload,
@@ -149,9 +160,7 @@ public sealed class FiscalWorkerClient
         string operation,
         CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(_settings.FiscalWorkerUrl) || string.IsNullOrWhiteSpace(_settings.FiscalWorkerSecret))
-            throw ProblemException.Unavailable("fiscal_worker_unavailable", "Worker fiscal indisponível",
-                "Configure o endereço e o segredo do worker fiscal.");
+        RequireConfigured();
         try
         {
             using var req = CreateRequest(HttpMethod.Post, path);

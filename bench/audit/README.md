@@ -7,8 +7,8 @@ Medições locais do Core a partir de `b69fdd3d` em Linux x64, .NET 11 Release J
 ## O que preservar
 
 - A [função de auditoria](../../core/src/Decisao.Core.Api/Migrations/0001_InitialCore.sql#L15) registra a mutação de cada linha em `audit_logs`, incluindo escritas SQL diretas, autor, ação e estados anterior e posterior filtrados. A função cobre 77 tabelas. Há também gravações fiscais explícitas.
-- A [sessão de escrita](../../core/src/Decisao.Core.Api/Infrastructure/Data/DbWriteTx.cs#L74) cria uma revisão sob demanda e agrupa o estado da entidade por empresa e revisão. O [CRUD](../../core/src/Decisao.Core.Api/Infrastructure/Data/GenericCrudEngine.cs#L949) inclui os filhos no snapshot. Duas mudanças da mesma entidade na mesma revisão podem resultar em um único registro. O log por linha tem outra granularidade.
-- A [sincronização de exclusões](../../core/src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs#L459) usa o número da revisão como cursor. A lixeira e o histórico usam os snapshots para verificar visibilidade e montar a resposta. Uma restauração lógica aparece como `restore` no log e criação no fluxo de revisões. Preservar o tratamento de revisões antigas com exclusão física.
+- A [sessão de escrita](../../core/src/Decisao.Core.Api/Infrastructure/Data/DbWriteTx.cs#L74) cria uma revisão sob demanda e agrupa o estado da entidade por empresa e revisão. O [CRUD](../../core/src/Decisao.Core.Api/Infrastructure/Data/Crud/Snapshots.cs) inclui os filhos no snapshot. Duas mudanças da mesma entidade na mesma revisão podem resultar em um único registro. O log por linha tem outra granularidade.
+- A [sincronização de exclusões](../../core/src/Decisao.Core.Api/Features/Sync/Feed/GetChanges.cs) usa o número da revisão como cursor. A lixeira e o histórico usam os snapshots para verificar visibilidade e montar a resposta. Uma restauração lógica aparece como `restore` no log e criação no fluxo de revisões. Preservar o tratamento de revisões antigas com exclusão física.
 
 ## Reprodução
 
@@ -106,6 +106,6 @@ Cada variante em cada rodada teve 140 vendas, 21.385 movimentos de venda e exata
 
 ## Prioridades
 
-1. A [lixeira do CRUD](../../core/src/Decisao.Core.Api/Infrastructure/Data/GenericCrudEngine.cs#L498) agora usa a consulta alternativa. A API percorre os snapshots candidatos para verificar permissões, inclusive as regras específicas por vendedor e estabelecimento. Conta todos os visíveis para `X-Total-Count`, mas só monta os objetos de resposta da página solicitada. O custo da leitura e interpretação dos snapshots ainda cresce com o número de exclusões vigentes. Aplicar `LIMIT` antes de conferir acesso pode produzir páginas incorretas.
+1. A [lixeira do CRUD](../../core/src/Decisao.Core.Api/Infrastructure/Data/Crud/History.cs) agora usa a consulta alternativa. A API percorre os snapshots candidatos para verificar permissões, inclusive as regras específicas por vendedor e estabelecimento. Conta todos os visíveis para `X-Total-Count`, mas só monta os objetos de resposta da página solicitada. O custo da leitura e interpretação dos snapshots ainda cresce com o número de exclusões vigentes. Aplicar `LIMIT` antes de conferir acesso pode produzir páginas incorretas.
 2. Validar a auditoria de estoque com múltiplos caixas e medir novamente vendas pequenas e p95 antes de estender o gatilho a outras tabelas.
 3. A [comparação de compressão e diferenças](compression.md) recomenda manter os snapshots integrais com a configuração atual do PostgreSQL. A retenção de revisões precisa respeitar a última exclusão restaurável e os cursores offline. Nenhuma limpeza, alteração de retenção, particionamento ou migração faz parte deste ensaio.

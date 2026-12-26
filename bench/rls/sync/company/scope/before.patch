@@ -21,9 +21,9 @@
          return row.IsDBNull(0) ? null : row.GetGuid(0);
      }
 
---- src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs
-+++ src/Decisao.Core.Api/Features/Sync/SyncEndpoints.cs
-@@ -48,8 +48,8 @@
+--- src/Decisao.Core.Api/Features/Sync/Feed/SyncEntity.cs
++++ src/Decisao.Core.Api/Features/Sync/Feed/SyncEntity.cs
+@@ -20,8 +20,8 @@
      public virtual string? AuditType => null;
 
      public abstract SqlQueryBuilder BuildPage(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take);
@@ -34,7 +34,7 @@
 
      protected static SqlQueryBuilder Positions(
          SyncSessionContext s,
-@@ -78,13 +78,13 @@
+@@ -50,13 +50,13 @@
      protected static async Task<List<Guid>> QueryAliveIdsAsync(
          SyncSessionContext s,
          string table,
@@ -52,7 +52,9 @@
          while (await r.ReadAsync(ct))
              list.Add(r.GetGuid(0));
          return list;
-@@ -97,12 +97,6 @@
+--- src/Decisao.Core.Api/Features/Sync/Feed/ResourceSyncEntity.cs
++++ src/Decisao.Core.Api/Features/Sync/Feed/ResourceSyncEntity.cs
+@@ -10,12 +10,6 @@
      Action<SyncSessionContext, SqlQueryBuilder>? extraScope = null)
      : SyncEntity(name, spec.ActionPermission("read"))
  {
@@ -65,17 +67,16 @@
      public override string? AuditType => spec.Entity;
 
      public override SqlQueryBuilder BuildPage(SyncSessionContext s, SyncPosition? after, DateTime horizon, int take) =>
-@@ -112,11 +106,13 @@
+@@ -25,11 +19,13 @@
              extraScope?.Invoke(s, qb);
          }, after, horizon, take);
 
 -    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct)
--    {
++    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct)
+     {
 -        if (ids.Length == 0) return [];
 -        var cmd = s.Connection.Sql(_selectByIds, s.Transaction);
 -        var rows = await GenericCrudEngine.ReadRecordsAsync(cmd, [s.Caller.TenantId, s.Caller.CompanyUuid, ids], spec, ct);
-+    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct)
-+    {
 +        if (ids.Count == 0) return [];
 +        var cols = "id, " + string.Join(", ", spec.Fields.Select(f => f.SqlColumn));
 +        var cmd = s.Connection.Sql($"select {cols} from {spec.Table} where tenant_id = public.core_tenant($1) and company_uuid = public.core_company($1) and id = any($2) and deleted_at is null", s.Transaction);
@@ -84,7 +85,7 @@
          await GenericCrudEngine.LoadChildrenAsync(s.Connection, s.Caller.CompanyId, rows, ct, s.Transaction);
          if (spec.Hooks is not null)
              await spec.Hooks.PreloadAsync(s.Connection, s.Transaction, s.Caller, rows, ct);
-@@ -127,7 +123,7 @@
+@@ -40,6 +36,6 @@
          return dict;
      }
 
@@ -92,16 +93,16 @@
 +    public override Task<List<Guid>> AliveAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct) =>
          QueryAliveIdsAsync(s, spec.Table, ids, ct);
  }
-
-@@ -143,19 +139,19 @@
+--- src/Decisao.Core.Api/Features/Sync/Feed/StockBalanceSyncEntity.cs
++++ src/Decisao.Core.Api/Features/Sync/Feed/StockBalanceSyncEntity.cs
+@@ -17,19 +17,19 @@
              }
          }, after, horizon, take);
 
 -    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct)
--    {
--        if (ids.Length == 0) return [];
 +    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct)
-+    {
+     {
+-        if (ids.Length == 0) return [];
 +        if (ids.Count == 0) return [];
          var canCost = s.Caller.Can(ProductsEndpoints.ViewCostPermission);
          var cmd = s.Connection.Sql("""
@@ -119,15 +120,16 @@
          while (await r.ReadAsync(ct))
          {
              var id = r.GetGuid(0);
-@@ -194,18 +190,18 @@
+--- src/Decisao.Core.Api/Features/Sync/Feed/CashSessionSyncEntity.cs
++++ src/Decisao.Core.Api/Features/Sync/Feed/CashSessionSyncEntity.cs
+@@ -22,18 +22,18 @@
                  qb.Push(" and (t.status = 'open' or t.opened_at >= ").Bind(DateTimeOffset.UtcNow.AddDays(-SyncFeed.Window)).Push(")");
          }, after, horizon, take);
 
 -    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, Guid[] ids, CancellationToken ct)
--    {
--        if (ids.Length == 0) return [];
 +    public override async Task<Dictionary<Guid, JsonNode?>> PresentAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct)
-+    {
+     {
+-        if (ids.Length == 0) return [];
 +        if (ids.Count == 0) return [];
          var cmd = s.Connection.Sql("""
              select id, store_id, financial_account_id, operator_id, status, opened_at, opening_amount,
@@ -144,7 +146,7 @@
          while (await r.ReadAsync(ct))
          {
              var resp = CashSessionsEndpoints.ReadSession(r);
-@@ -215,7 +211,7 @@
+@@ -43,6 +43,6 @@
          return dict;
      }
 
@@ -152,8 +154,9 @@
 +    public override Task<List<Guid>> AliveAsync(SyncSessionContext s, IReadOnlyList<Guid> ids, CancellationToken ct) =>
          QueryAliveIdsAsync(s, "cash_session", ids, ct);
  }
-
-@@ -441,7 +437,7 @@
+--- src/Decisao.Core.Api/Features/Sync/Feed/GetChanges.cs
++++ src/Decisao.Core.Api/Features/Sync/Feed/GetChanges.cs
+@@ -70,7 +70,7 @@
                      }
                      if (page.Count == 0) continue;
 
@@ -162,7 +165,7 @@
                      cursor.Entities[entity.Name] = page[^1];
                      foreach (var pos in page)
                      {
-@@ -470,13 +466,13 @@
+@@ -99,13 +99,13 @@
                          select r.revision_id, r.entity_type, r.entity_id, v."timestamp"
                          from audit_record r
                          join audit_revision v on v.company_uuid = r.company_uuid and v.id = r.revision_id
@@ -178,7 +181,7 @@
                      {
                          while (await r.ReadAsync(token))
                              rawDeletes.Add((r.GetInt64(0), r.GetString(1), r.GetGuid(2), r.GetInt64(3)));
-@@ -492,7 +488,7 @@
+@@ -122,7 +122,7 @@
                          var alive = new HashSet<Guid>();
                          foreach (var grp in found.GroupBy(d => d.EntityType))
                          {

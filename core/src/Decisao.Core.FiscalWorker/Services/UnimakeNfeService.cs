@@ -75,7 +75,7 @@ public sealed record FiscalEventWorkerResponse(
 /// authorization, cancellation (110111), CC-e (110110), and numbering inutilizacao.
 /// Kept out of the Native AOT binary to prevent IL2xxx/IL3xxx trimming issues.
 /// </summary>
-public sealed class UnimakeNfeService
+public sealed partial class UnimakeNfeService
 {
     public SefazStatusResponse CheckStatus(SefazStatusRequest req)
     {

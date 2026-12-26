@@ -9,6 +9,8 @@ namespace Decisao.Core.Api.Features.Auth;
 
 public static partial class AuthEndpoints
 {
+    private const string TermsVersion = "1";
+
     private static async Task<IResult> AddCompanyAsync(HttpContext ctx, SignupCompanyDto req,
         DbSession db, AppSettings settings, CancellationToken ct)
     {

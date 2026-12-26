@@ -8,6 +8,19 @@ namespace Decisao.Core.Api.Features.Reports;
 
 public static partial class ReportsEndpoints
 {
+    private static ReportCatalogEntry DefineDreReport() =>
+        new("dre", "DRE simplificado", "Demonstração do resultado por competência.", "reports.financial", "portrait",
+        [
+            new("line", "Conta", "text"),
+            new("amount", "Valor", "money"),
+            new("percent", "% da receita", "percent")
+        ], SupportedFormats,
+        [
+            new("month", "Mês", "month"),
+            new("dateFrom", "De", "date"),
+            new("dateTo", "Até", "date")
+        ], "dre");
+
     internal sealed record DrePeriod(Guid TenantId, Guid CompanyUuid, DateOnly StartDate, DateOnly EndDate,
         CancellationToken CancellationToken);
     internal sealed record DreCategory(string Code, string Name, string? DreGroup, decimal Amount);

@@ -13,7 +13,7 @@ namespace Decisao.Core.Api.Tests.Features;
 
 /// <summary>Sync of offline clients: changes feed, offline writes, devices, SSE events, silent push, store scope.</summary>
 [Collection("api")]
-public sealed class SyncTests(ApiFixture fixture)
+public sealed partial class SyncTests(ApiFixture fixture)
 {
     static SyncTests()
     {

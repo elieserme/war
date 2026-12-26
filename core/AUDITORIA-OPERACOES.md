@@ -192,8 +192,8 @@ As ausências nas tabelas abaixo pertencem à revisão original. Consulte a [cob
 | `POST /purchase-orders/{id}/send` | Presente | 200 | [Web](../frontend/src/pages/purchasing/purchase-page.tsx) |
 | `GET /purchase-receipts` | Presente | 200 | [Web](../frontend/src/pages/purchasing/purchase-page.tsx#L70) |
 | `POST /purchase-receipts` | Presente | 201 | [Web](../frontend/src/pages/purchasing/purchase-form-page.tsx) |
-| `POST /purchase-receipts/import-nfe` | Presente | 201 | [Web](../frontend/src/api/nfe-import.ts#L9) |
-| `POST /purchase-receipts/nfe-by-key` | Presente | 200 | [Web](../frontend/src/pages/purchasing/purchase-import-page.tsx#L70) |
+| `POST /purchase-receipts/import-nfe` | Presente | 200, 201 | [Web](../frontend/src/api/nfe-import.ts#L9) |
+| `POST /purchase-receipts/nfe-by-key` | Presente | 200 | [Web](../frontend/src/pages/purchasing/purchase-import-page.tsx#L71) |
 | `POST /purchase-receipts/parse-nfe-xml` | Presente | 200 | [Web](../frontend/src/pages/purchasing/purchase-import-page.tsx#L66) |
 | `DELETE /purchase-receipts/{id}` | Presente | 204 | [Web](../frontend/src/pages/purchasing/purchase-page.tsx) |
 | `GET /purchase-receipts/{id}` | Presente | 200 | [Web](../frontend/src/pages/purchasing/purchase-page.tsx) |

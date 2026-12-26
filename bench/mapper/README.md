@@ -39,13 +39,17 @@ A alocação por requisição é a mediana das médias de cada bloco. O contador
 
 ## Reprodução
 
-Os números arquivados usam o Core anterior à adoção de Dapper.AOT no extrato e na DRE. Para reproduzir esse estado, use a árvore de `core/` da revisão `fd8f6a60` em uma cópia temporária junto dos scripts deste benchmark. Com o Core atual, as consultas já adotadas estarão nas duas variantes.
+Os números arquivados usam o Core anterior à adoção de Dapper.AOT no extrato e na DRE. A instrumentação depende da estrutura original das consultas de vendas. Os comandos abaixo preparam o Core de `fd8f6a60` e os scripts do ensaio em uma cópia temporária. Para comparar versões do Core atual, veja o [ensaio de caixas](../checkouts/README.md).
 
 Na raiz, usar Linux x64, SDK especificado por `core/global.json`, pré-requisitos de Native AOT, Python 3, Podman, cliente PostgreSQL, OpenSSL e curl. Reservar as portas 18432 e 18433 em ambiente de teste isolado. Os executáveis experimentais expõem rotas de medição e não devem ser publicados.
 
 ```bash
 set -e
 work=$(mktemp -d)
+mkdir "$work/reference"
+git archive fd8f6a60 core | tar -x -C "$work/reference"
+git archive afdb8ea1 bench | tar -x -C "$work/reference"
+cd "$work/reference"
 python3 -B bench/mapper/build.py "$work"
 for mode in direct mapper; do
     (cd "$work/$mode" && dotnet publish src/Decisao.Core.Api -c Release -r linux-x64 \

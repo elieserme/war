@@ -19,6 +19,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
+import { ResubmitFiscalEvent } from './resubmit-fiscal-event';
 import { FormAlert } from '@/components/erp/form-alert';
 import { download } from './fiscal-document-card';
 
@@ -134,6 +135,7 @@ export function InutilizationsSheet({ open, onOpenChange }: { open: boolean; onO
                         {message.code} {message.description}
                       </p>
                     ))}
+                  <ResubmitFiscalEvent event={item} queryKey={key} />
                   {item.status === 'registered' && (
                     <div className="flex gap-2">
                       <Button size="sm" variant="ghost" onClick={() => download(item.id, 'pdf', 'fiscal-events')}>

@@ -5,7 +5,7 @@ namespace Decisao.Core.Api.Tests.Features;
 
 /// <summary>Service orders: the states, their stock and money (04 §9, §11.4)</summary>
 [Collection("api")]
-public sealed class ServiceOrderTests(ApiFixture fixture)
+public sealed partial class ServiceOrderTests(ApiFixture fixture)
 {
     private TestApi Api => fixture.Api;
 

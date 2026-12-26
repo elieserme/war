@@ -1,6 +1,6 @@
 /**
  * A fiscal document and what can be done with it (06 §5, 11 §4): its status and the messages of the
- * SEFAZ or the prefecture, the PDF and the XML, the public link, asking the ACBr API again, the
+ * SEFAZ or the prefecture, the PDF and the XML, the public link, querying the provider again, the
  * e-mail and the cancellation; the QR code of an NFC-e. FiscalSection is the card of a service order
  * (its NFS-e) or of a sale (its NF-e or NFC-e): the issue and the latest one, followed every few
  * seconds while it waits.
@@ -38,6 +38,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirm } from '@/components/erp/confirm-dialog';
+import { ResubmitFiscalEvent } from './resubmit-fiscal-event';
 import { FormAlert } from '@/components/erp/form-alert';
 
 export function DocumentBadge({ document }: { document: Pick<FiscalDocument, 'status'> }) {
@@ -85,8 +86,9 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
   const queryClient = useQueryClient();
   // The cartas de correção of an NF-e come with the reading of one; asked again while one is pending
   const withCorrections = d.kind === 'nfe' && hasFiles(d);
+  const correctionsKey = ['fiscal-documents', d.id, 'corrections'];
   const full = useQuery({
-    queryKey: ['fiscal-documents', d.id, 'corrections'],
+    queryKey: correctionsKey,
     queryFn: ({ signal }) => api.get<FiscalDocument>(`/fiscal-documents/${d.id}`, undefined, { signal }),
     enabled: withCorrections,
     refetchInterval: (query) => (query.state.data?.corrections?.some((item) => item.status === 'pending') ? 5000 : false),
@@ -111,12 +113,21 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
       action: async () => {
         const problem = correctionProblem(correctionText.current);
         if (problem) throw new Error(problem);
+        const text = correctionText.current.trim();
         try {
-          const next = await api.post<FiscalDocument>(`/fiscal-documents/${d.id}/correction`, { text: correctionText.current.trim() });
-          queryClient.setQueryData(['fiscal-documents', d.id, 'corrections'], next);
+          const next = await api.post<FiscalDocument>(`/fiscal-documents/${d.id}/correction`, { text });
+          queryClient.setQueryData(correctionsKey, next);
           toast.success('Carta de correção enviada à SEFAZ.');
-        } finally {
-          queryClient.invalidateQueries({ queryKey: ['fiscal-documents', d.id, 'corrections'] });
+        } catch (error) {
+          // The worker may have lost the response after Core reserved the sequence.
+          const latest = await full.refetch();
+          const reserved = latest.data?.corrections?.find((item) =>
+            item.text === text && !corrections.some((previous) => previous.id === item.id),
+          );
+          if (latest.isError || !reserved) throw error;
+          if (reserved.status === 'registered') toast.success('Carta de correção registrada.');
+          else if (reserved.status === 'pending') toast.info('Carta pendente. Use “Reenviar correção” para manter a sequência reservada.');
+          else throw error;
         }
       },
     });
@@ -258,6 +269,7 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
                       {message.code} {message.description}
                     </p>
                   ))}
+                <ResubmitFiscalEvent event={item} queryKey={correctionsKey} />
                 {item.status === 'registered' && (
                   <div className="flex gap-2">
                     <Button size="sm" variant="ghost" onClick={() => download(item.id, 'pdf', 'fiscal-events')}>
@@ -424,7 +436,7 @@ export function FiscalSection({
     queryKey: key,
     // All the notas of the source: the rival kind (the NF-e of a sale with an NFC-e) blocks the issue
     queryFn: ({ signal }) => api.get<FiscalDocument[]>('/fiscal-documents', { sourceId, size: 50 }, { signal }),
-    // While it waits for the SEFAZ or the prefecture the job asks every 30 s; the screen follows it
+    // Polling reads local changes. Only an explicit refresh contacts the provider here.
     refetchInterval: (query) => (query.state.data?.some(isWaiting) ? 5000 : false),
   });
   const changed = (next: FiscalDocument) => {
@@ -432,6 +444,7 @@ export function FiscalSection({
     queryClient.invalidateQueries({ queryKey: ['fiscal-documents'] });
   };
   const issue = useMutation({
+    retry: false,
     mutationFn: () => api.post<FiscalDocument>(config.path(sourceId)),
     onSuccess: (next) => {
       setError(null);
@@ -439,7 +452,11 @@ export function FiscalSection({
       if (next.status === 'pending') toast.success(config.sent);
       else if (next.status === 'authorized') toast.success(`${config.label} autorizada.`);
     },
-    onError: (e) => setError(errorMessage(e)),
+    onError: async (e) => {
+      setError(errorMessage(e));
+      // A lost response can leave a committed invoice. Look it up before offering another issue.
+      await queryClient.invalidateQueries({ queryKey: key });
+    },
   });
 
   const all = documents.data ?? [];
@@ -449,7 +466,7 @@ export function FiscalSection({
   const enabled = settings.data?.[config.kind].enabled ?? false;
   if ((!enabled || rival) && list.length === 0) return null;
   const ready = config.ready.includes(sourceStatus);
-  const canIssue = can('fiscal.issue') && enabled && ready && !rival && !list.some(isLive);
+  const canIssue = can('fiscal.issue') && documents.isSuccess && enabled && ready && !rival && !list.some(isLive);
   const notices = settings.data && enabled && !list.some(isLive) ? (warnings?.(settings.data) ?? []) : [];
 
   return (
