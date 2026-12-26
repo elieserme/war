@@ -93,7 +93,7 @@ Fontes — [contexto de autenticação](../frontend/src/auth/auth-context.tsx), 
 
 ## Admin
 
-[Login](../admin/src/pages/Login.tsx) e [sessão](../admin/src/api.ts) usam a base da plataforma. Conferir nos dois modos a [entrada](src/Decisao.Core.Api/Features/Platform/PlatformEndpoints.cs) e as [operações de conta](src/Decisao.Core.Api/Features/Platform/PlatformAuthAccountsEndpoints.cs). A [seleção de telas](../admin/src/App.tsx) muda com `VITE_PLATFORM_NEXT`.
+[Login](../admin/src/pages/Login.tsx) e [sessão](../admin/src/api.ts) usam a base da plataforma. Conferir nos dois modos a [entrada](src/Decisao.Core.Api/Features/Platform/Authentication/SignIn.cs) e as [operações de conta](src/Decisao.Core.Api/Features/Platform/PlatformAuthAccountsEndpoints.cs). A [seleção de telas](../admin/src/App.tsx) muda com `VITE_PLATFORM_NEXT`.
 
 | Operação | Estado | Dados e verificações |
 |---|---|---|

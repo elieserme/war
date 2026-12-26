@@ -10,6 +10,18 @@ namespace Decisao.Core.Api.Features.Sales;
 
 public static partial class SalesEndpoints
 {
+    // Preview and persistence must round each line before applying the order discount.
+    private static decimal DiscountAmount(decimal basis, decimal percent, decimal amount, int? itemIndex = null)
+    {
+        var discount = FinanceLedgerService.Scale2(percent > 0m ? basis * (percent / 100m) : amount);
+        if (discount <= basis)
+            return discount;
+
+        if (itemIndex is int index)
+            throw ProblemException.Invalid($"items[{index}].discountAmount", "O desconto não pode ser maior que o valor do item.");
+        throw ProblemException.Invalid("generalDiscountAmount", "O desconto geral não pode ser maior que o subtotal líquido.");
+    }
+
     private static decimal PriceOrder(CrudRecord record, CrudRecord? existing, Dictionary<Guid, SaleProduct> products)
     {
         var itemSpec = OrderSpec.Children[0];
@@ -59,13 +71,7 @@ public static partial class SalesEndpoints
 
             var gross = FinanceLedgerService.Scale2(qty * unitPrice);
             var discPct = (decimal)(row.Get(itemSpec, "discountPercent") ?? 0m);
-            var discAmt = discPct > 0m
-                ? FinanceLedgerService.Scale2(gross * (discPct / 100m))
-                : FinanceLedgerService.Scale2((decimal)(row.Get(itemSpec, "discountAmount") ?? 0m));
-
-            if (discAmt > gross)
-                throw ProblemException.Invalid($"items[{i}].discountAmount", "O desconto não pode ser maior que o valor do item.");
-
+            var discAmt = DiscountAmount(gross, discPct, (decimal)(row.Get(itemSpec, "discountAmount") ?? 0m), i);
             var lineTotal = FinanceLedgerService.Scale2(gross - discAmt);
             row.Set(itemSpec, "discountAmount", discAmt);
             row.Set(itemSpec, "total", lineTotal);
@@ -78,12 +84,7 @@ public static partial class SalesEndpoints
 
         var itemsNet = FinanceLedgerService.Scale2(subtotal - itemDiscounts);
         var genPct = record.GetDecimal("discountPercent");
-        var genDisc = genPct > 0m
-            ? FinanceLedgerService.Scale2(itemsNet * (genPct / 100m))
-            : record.GetDecimal("generalDiscountAmount");
-
-        if (genDisc > itemsNet)
-            throw ProblemException.Invalid("generalDiscountAmount", "O desconto geral não pode ser maior que o subtotal líquido.");
+        var genDisc = DiscountAmount(itemsNet, genPct, record.GetDecimal("generalDiscountAmount"));
 
         var apportioned = PurchasesEndpoints.Apportion(genDisc, itemTotals, itemQtys);
         for (var i = 0; i < record.Children[0].Count; i++)

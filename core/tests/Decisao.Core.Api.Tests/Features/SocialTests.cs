@@ -192,15 +192,22 @@ public sealed class SocialTests(ApiFixture fixture)
         var userId = seller.Auth.S("user.id");
         var path = "/v1/platform/users/" + userId;
         (await api.Post("/v1/auth/social", Social("apple", idp.Token("apple", "p-1", seller.Email)))).Expect(200);
+        (await api.Post("/v1/auth/social", Social("google", idp.Token("google", "p-2", seller.Email)))).Expect(200);
+        var listPath = "/v1/platform/users?q=" + Uri.EscapeDataString(seller.Email);
+        var listed = Assert.Single((await api.Get(listPath, op)).Expect(200).AsArray())!;
+        Assert.Equal(userId, listed.S("id"));
+        Assert.Equal("""["google","apple"]""", listed["socialProviders"]!.ToJsonString());
         var detail = (await api.Get(path, op)).Expect(200);
         Assert.Equal("true", detail.S("socialLoginEnabled"));
-        Assert.Equal("""["apple"]""", detail["socialProviders"]!.ToJsonString());
+        Assert.Equal(listed["socialProviders"]!.ToJsonString(), detail["socialProviders"]!.ToJsonString());
         (await api.Post(path + "/disable-social-login", new { }, op)).Invalid("reason");
         detail = (await api.Post(path + "/disable-social-login", new { reason = "Pedido do usuário por e-mail; identidade conferida" }, op))
             .Expect(200);
         Assert.Equal("false", detail.S("socialLoginEnabled"));
         Assert.Equal("platform", detail.S("socialLoginDisabledBy"));
         Assert.Equal("[]", detail["socialProviders"]!.ToJsonString());
+        var disabled = Assert.Single((await api.Get(listPath, op)).Expect(200).AsArray())!;
+        Assert.Equal("[]", disabled["socialProviders"]!.ToJsonString());
         Assert.Equal("0", detail.S("sessions"));
         Assert.Equal(1, await Mails(seller.Email, "social_login_disabled"));
         Assert.Equal(1, await api.Scalar<long>(

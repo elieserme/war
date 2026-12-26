@@ -124,11 +124,19 @@ public sealed class BillingTests(ApiFixture fixture)
         Assert.Equal("29.90", edited.S("price"));
         Assert.Equal("null", edited.S("maxUsers"));
         Assert.Equal("false", edited.S("active"));
+        var audit = (await Api.Get("/v1/platform/audit?targetType=plan&targetId=" + id, op)).Expect(200);
+        Assert.Equal(["plan.create", "plan.update"], audit.All("action").Order());
         // An inactive plan is not offered to the companies
         var o = await Api.SignUp("Loja Planos");
         Assert.DoesNotContain(id, (await Api.Get("/v1/billing/plans", o)).Expect(200).All("id"));
         // The default is never unmarked but by marking another
         var def = (await Api.Get("/v1/platform/plans", op)).Expect(200).AsArray().First(p => p.S("isDefault") == "true");
+        (await Api.Put("/v1/platform/plans/" + Values.UuidV7(), new
+        {
+            code = "x" + Values.Unique(), name = "Novo", price = "19.99", isDefault = true,
+        }, op)).Expect(404);
+        var plans = (await Api.Get("/v1/platform/plans", op)).Expect(200).AsArray();
+        Assert.Equal(def.S("id"), plans.Single(p => p.S("isDefault") == "true").S("id"));
         (await Api.Put("/v1/platform/plans/" + def.S("id"), new
         {
             code = def.S("code"), name = def.S("name"), price = def.S("price"), isDefault = false,

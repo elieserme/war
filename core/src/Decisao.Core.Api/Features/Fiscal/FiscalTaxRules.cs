@@ -115,7 +115,7 @@ internal static class FiscalTaxRules
     {
         var s = p.Scenario;
         if (s is null || s.State != state || s.Regime != regime || s.Destination is not { Length: 2 } ||
-            s.Destination != s.Destination.ToUpperInvariant() || LocalNfseService.TryUfCode(s.Destination) is null ||
+            s.Destination != s.Destination.ToUpperInvariant() || IbgeStateCode.Lookup(s.Destination) is null ||
             s.Recipient is not ("consumer" or "taxpayer" or "exempt") ||
             p.ValidFrom == default || p.ValidUntil <= p.ValidFrom || string.IsNullOrWhiteSpace(p.Reference) ||
             p.Reference.Length > 500 || p.Components is not { Length: >= 1 and <= 8 }) return false;

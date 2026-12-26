@@ -102,7 +102,7 @@ public static partial class PlatformSupportFiscalEndpoints
         if (string.IsNullOrWhiteSpace(password))
             throw ProblemException.Invalid("password", "Informe a senha do certificado.");
 
-        var summary = LocalNfseService.InspectCertificate(pfxBytes, password);
+        var summary = CompanyCertificateInspector.Inspect(pfxBytes, password);
 
         await db.WriteGlobalAsync(async (conn, tx, tok) =>
         {

@@ -58,6 +58,7 @@ public sealed class PlatformTests(ApiFixture fixture)
         Assert.Equal(owner.Email, list.S("0.owners"));
         var detail = (await Api.Get("/v1/platform/companies/" + owner.CompanyId, op)).Expect(200);
         Assert.Equal(2, detail["users"]!.AsArray().Count);
+        Assert.Equal("1", detail.S("stores"));
         var block = "/v1/platform/companies/" + owner.CompanyId + "/block";
         (await Api.Post(block, new { }, op)).Invalid("reason");
         var blocked = (await Api.Post(block, new { reason = "Fraude" }, op)).Expect(200);
@@ -133,6 +134,24 @@ public sealed class PlatformTests(ApiFixture fixture)
         (await Api.Send(HttpMethod.Post, "/v1/platform/companies/" + owner.CompanyId + "/unblock", new { }, op,
             "X-Forwarded-For", "198.51.100.9, 10.0.0.1")).Expect(200);
         Assert.NotEqual("198.51.100.9", (await Api.Get(audit, op)).Expect(200).S("0.ip"));
+    }
+
+    [Fact]
+    public async Task CompanySearchFiltersRowsAndCountByEmailAndSubscription()
+    {
+        var (op, _, _, _) = await Api.Operator();
+        var owner = await Api.SignUp("Loja Pesquisa");
+        var email = Values.Email("contato");
+        (await Api.Put("/v1/companies/current", new { legalName = "Loja Pesquisa Ltda", tradeName = "Loja Pesquisa", email }, owner)).Expect(200);
+
+        var url = $"/v1/platform/companies?status=active&size=1&q={Uri.EscapeDataString(email)}&subscription=";
+        var page = await Api.Get(url + "trialing", op);
+        Assert.Equal([owner.CompanyId], page.Expect(200).All("id"));
+        Assert.Equal("1", page.Header("X-Total-Count"));
+        var empty = await Api.Get(url + "active", op);
+        Assert.Empty(empty.Expect(200).AsArray());
+        Assert.Equal("0", empty.Header("X-Total-Count"));
+        (await Api.Get("/v1/platform/companies?partnerId=invalid", op)).Invalid("partnerId");
     }
 
     /// <summary>The company of the token: read with company.read, edited whole with company.update; the CNPJ never changes</summary>

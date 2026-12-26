@@ -1,7 +1,6 @@
 extern alias FiscalWorker;
 using Decisao.Core.Api.Migrations;
 using System.Text.Json;
-using System.Xml.Linq;
 using Decisao.Core.Api.Features.Auth;
 using Decisao.Core.Api.Features.Billing;
 using Decisao.Core.Api.Features.Contracts;
@@ -213,7 +212,7 @@ public sealed class CoreFoundationTests
     }
 
     [Fact]
-    public void LocalNfseService_LooksUpMunicipalitiesLocally()
+    public void FiscalWorker_LooksUpMunicipalitiesLocally()
     {
         var sp = FiscalWorker::Decisao.Core.FiscalWorker.Services.MunicipalNfse.City(new(3550308));
         Assert.True(sp.Count > 0);
@@ -353,57 +352,6 @@ public sealed class CoreFoundationTests
     }
 
     [Fact]
-    public void LocalNfseService_BuildNfe400EnviXml_GeneratesValidAccessKeyAndStructure()
-    {
-        Assert.Equal(35, LocalNfseService.UfToIbgeCode("sp"));
-        Assert.Equal(33, LocalNfseService.UfToIbgeCode("RJ"));
-
-        var ctx = new NfeBuildContext(
-            Model: 55,
-            Production: false,
-            Series: 1,
-            Number: 42,
-            IssuedAt: new DateTimeOffset(2026, 5, 10, 15, 0, 0, TimeSpan.Zero),
-            OperationNature: "Venda de mercadoria",
-            CfopInternal: "5102",
-            CfopInterstate: "6102",
-            TaxRegime: "simples_nacional",
-            EmitterCnpj: "11222333000181",
-            EmitterLegalName: "Decisao Teste LTDA",
-            EmitterIe: "123456789",
-            EmitterStreet: "Av Paulista",
-            EmitterNumber: "1000",
-            EmitterDistrict: "Bela Vista",
-            EmitterCity: "Sao Paulo",
-            EmitterCityIbge: "3550308",
-            EmitterState: "SP",
-            EmitterZip: "01310100",
-            CustomerDocument: "52998224725",
-            CustomerName: "Cliente Teste",
-            CustomerState: "SP",
-            TotalAmount: 199.90m,
-            AdditionalInfo: "Pedido PV-000042",
-            Items:
-            [
-                new NfeItemBuildData("SKU-1", "Mouse Optico", "84716053", "5102", "UN", 2m, 99.95m, 0m, 0, "102")
-            ]);
-
-        var (key, xml) = LocalNfseService.BuildNfe400EnviXml(ctx);
-
-        Assert.Equal(44, key.Length);
-        Assert.All(key, c => Assert.True(char.IsDigit(c)));
-        Assert.Equal(LocalNfseService.ComputeAccessKeyMod11(key[..43]), key[^1] - '0');
-
-        var doc = XDocument.Parse(xml);
-        XNamespace ns = "http://www.portalfiscal.inf.br/nfe";
-        Assert.Equal(ns + "enviNFe", doc.Root?.Name);
-        var infNFe = doc.Root?.Element(ns + "NFe")?.Element(ns + "infNFe");
-        Assert.NotNull(infNFe);
-        Assert.Equal($"NFe{key}", infNFe!.Attribute("Id")?.Value);
-        Assert.Equal("199.90", infNFe.Element(ns + "total")?.Element(ns + "ICMSTot")?.Element(ns + "vNF")?.Value);
-    }
-
-    [Fact]
     public async Task PdfDocumentRenderer_RenderSimpleDanfe_ProducesValidPdfHeader()
     {
         QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
@@ -454,11 +402,11 @@ public sealed class CoreFoundationTests
         Assert.Contains("\"fiscalDocuments\":12", subJson);
         Assert.Contains("\"price\":\"199\"", subJson);
 
-        var platformAuth = new PlatformAuthResponse(
-            "jwt.token.here", "2026-05-10T23:00:00.000Z",
-            new PlatformAccountDto("op-1", "op@decisao.net", "Operador", "operator"));
-        var authJson = JsonSerializer.Serialize(platformAuth, AppJsonContext.Default.PlatformAuthResponse);
-        Assert.Contains("\"role\":\"operator\"", authJson);
+        var challenge = new PlatformChallenge("totp", "test", "2026-05-10T23:00:00.000Z", null, null);
+        var authJson = JsonSerializer.Serialize(challenge, AppJsonContext.Default.PlatformChallenge);
+        Assert.DoesNotContain("secret", authJson);
+        Assert.DoesNotContain("otpauthUrl", authJson);
+        Assert.Equal(challenge, JsonSerializer.Deserialize(authJson, AppJsonContext.Default.PlatformChallenge));
     }
 
     [Fact]

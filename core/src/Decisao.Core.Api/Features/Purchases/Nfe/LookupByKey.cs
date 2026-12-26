@@ -135,7 +135,7 @@ public static partial class PurchasesParityEndpoints
     }
 
     public static bool IsValidAccessKey(string key) =>
-        Key44Regex().IsMatch(key) && (key[43] - '0') == LocalNfseService.ComputeAccessKeyMod11(key[..43]);
+        Key44Regex().IsMatch(key) && (key[43] - '0') == NfeAccessKey.CheckDigit(key[..43]);
 
     private static string IbgeUfToSigla(string code) => code switch
     {

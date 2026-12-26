@@ -58,10 +58,16 @@ public static partial class UsersEndpoints
         return Results.Ok(items);
     }
 
-    [DapperAot]
     private static async Task<IResult> GetMembershipAsync(HttpContext ctx, Guid id, DbSession db, CancellationToken ct)
     {
         var caller = await AuthHelpers.AuthenticateAndRequireAsync(ctx, "users.read", ct);
+        return await MembershipResultAsync(db, caller, id, ct);
+    }
+
+    // Reads and successful writes share the projection. Each endpoint checks its own permission.
+    [DapperAot]
+    private static async Task<IResult> MembershipResultAsync(DbSession db, CallerContext caller, Guid id, CancellationToken ct)
+    {
         var item = await db.ReadAsync(caller.CompanyId, async (conn, token) =>
         {
             var key = new MemberKey(caller.TenantId, caller.CompanyUuid, id, token);

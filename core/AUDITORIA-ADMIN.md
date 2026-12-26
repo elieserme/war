@@ -4,6 +4,8 @@ Segunda rodada da [auditoria de clientes](AUDITORIA-CLIENTES.md), revisão `d214
 
 ## Admin
 
+Em 26/12/2026, a [listagem do Admin](../admin/src/pages/Companies.tsx#L96) foi conferida com a [consulta no Core](src/Decisao.Core.Api/Features/Platform/Companies/ListCompanies.cs). A página e o total combinam busca, estado da empresa, estado da assinatura e parceiro. A busca inclui o e-mail cadastrado na empresa.
+
 | Operação | Estado | HTTP | Chamada |
 |---|---|---|---|
 | `GET /platform/accounts` | Presente | 200 | [Admin](../admin/src/pages/Audit.tsx#L82) |

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Dapper;
 using Decisao.Core.Api.Features.Auth;
@@ -112,8 +113,27 @@ public static partial class UsersEndpoints
             .WithSummary("List permission catalog (Dapper.AOT intercepted)");
 
         var users = routes.MapGroup("/v1/users").WithTags("Users");
-        users.MapGet("", ListMembershipsAsync).WithSummary("List company memberships");
-        users.MapGet("/{id:guid}", GetMembershipAsync).WithSummary("Get company membership by id");
+        users.MapGet("", ListMembershipsAsync).WithSummary("List company memberships").Produces<MembershipResponse[]>();
+        users.MapGet("/{id:guid}", GetMembershipAsync).WithSummary("Get company membership by id").Produces<MembershipResponse>();
+        users.MapGet("/invitations", ListInvitationsAsync)
+            .WithSummary("List company invitations").Produces<JsonArray>();
+        users.MapPost("/invitations", CreateInvitationAsync)
+            .WithSummary("Invite a user to the company by email").Produces<JsonObject>(StatusCodes.Status201Created);
+        users.MapDelete("/invitations/{id:guid}", RevokeInvitationAsync)
+            .WithSummary("Revoke a company invitation").Produces(StatusCodes.Status204NoContent);
+        users.MapPost("/invitations/{id:guid}/resend", ResendInvitationAsync)
+            .WithSummary("Resend a pending or expired invitation with a fresh token").Produces<JsonObject>();
+
+        users.MapPut("/{id:guid}", UpdateMemberAsync)
+            .WithSummary("Update company membership roles, stores, status, job title, and commission").Produces<MembershipResponse>();
+        users.MapGet("/{id:guid}/revisions", GetMemberRevisionsAsync)
+            .WithSummary("List audit revisions for a company membership").Produces<JsonArray>();
+        users.MapPost("/{id:guid}/reset-mfa", ResetMemberMfaAsync)
+            .WithSummary("Disable MFA for a company member (owner only)").Produces<MembershipResponse>();
+        users.MapPost("/{id:guid}/enable-social-login", EnableMemberSocialLoginAsync)
+            .WithSummary("Re-enable social login for a company member (owner only)").Produces<MembershipResponse>();
+        users.MapPost("/{id:guid}/disable-social-login", DisableMemberSocialLoginAsync)
+            .WithSummary("Disable social login and unlink providers for a company member (owner only)").Produces<MembershipResponse>();
     }
 
     [DapperAot]

@@ -86,7 +86,7 @@ public static partial class FiscalParityEndpoints
         }
 
         var workerResp = await worker.SendCartaCorrecaoAsync(new WorkerCceNfeRequest(
-            UfCode: LocalNfseService.UfToIbgeCode(state),
+            UfCode: IbgeStateCode.ForEmission(state),
             Production: doc.Environment == "producao",
             PfxBase64: cert.PfxBase64,
             Password: cert.Password,

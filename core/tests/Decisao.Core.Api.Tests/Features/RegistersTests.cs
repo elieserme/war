@@ -66,6 +66,29 @@ public sealed class RegistersTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task StoreUsesTheFirstFreeWarehouseCodeWithinItsCompany()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var store = (await Api.Get("/v1/stores", owner)).Expect(200)[0].S("id");
+        await Api.Create(owner, "/v1/warehouses", new { storeId = store, code = "D03", name = "Reserva" });
+        var other = await Api.SignUp("Loja B");
+        await Api.Create(other, "/v1/stores", new { name = "Filial B" });
+
+        var branch = await Api.Create(owner, "/v1/stores", new { name = "Filial A" });
+        var warehouses = (await Api.Get("/v1/warehouses?storeId=" + branch, owner)).Expect(200);
+        Assert.Equal(["D02"], warehouses.All("code"));
+        var path = "/v1/stores/" + branch;
+        var image = (await Api.Put(path + "/image", Uploads.Image("store.png"), owner)).Expect(200);
+        Assert.StartsWith("memory://", image.S("imageUrl"));
+        Assert.Contains("_thumb", image.S("imageThumbUrl"));
+        Assert.Equal(image.S("imageUrl"), (await Api.Get(path, owner)).Expect(200).S("imageUrl"));
+        (await Api.Delete(path + "/image", owner)).Expect(204);
+        var cleared = (await Api.Get(path, owner)).Expect(200);
+        Assert.Equal("null", cleared.S("imageUrl"));
+        Assert.Equal("null", cleared.S("imageThumbUrl"));
+    }
+
+    [Fact]
     public async Task AStoreHasOneDefaultWarehouse()
     {
         var o = await Api.SignUp("Loja A");

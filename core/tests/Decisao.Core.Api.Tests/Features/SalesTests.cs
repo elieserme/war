@@ -106,6 +106,32 @@ public sealed partial class SalesTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task PreviewAndReceiptMatchTheSavedOrderAfterRoundingEachDiscount()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var productId = await Stocked(owner, "A", "10.10");
+        var body = await Sale(owner, new { productId, quantity = "1", discountPercent = "5" });
+        body["discountPercent"] = "10";
+        body["freightAmount"] = "1.22";
+        body["otherAmount"] = "0.01";
+        body["payments"] = Payments(new { paymentMethodId = await Method(owner, "pix"), amount = "9.86" });
+
+        var preview = (await Api.Post("/v1/sales-orders/calculate", body, owner)).Expect(200);
+        Assert.Equal("0.51", preview.S("items.0.discountAmount"));
+        Assert.Equal("0.96", preview.S("items.0.apportionedDiscount"));
+        Assert.Equal("9.86", preview.S("total"));
+        Assert.Empty((await Api.Get("/v1/sales-orders", owner)).Expect(200).AsArray());
+
+        var id = await Api.Create(owner, "/v1/sales-orders", body);
+        var receipt = (await Api.Get($"/v1/sales-orders/{id}/print", owner)).Expect(200);
+        foreach (var field in new[] { "subtotal", "generalDiscountAmount", "discountAmount", "total", "items.0.total" })
+            Assert.Equal(preview.S(field), receipt.S("order." + field));
+        Assert.Equal("9.86", receipt.S("payments.0.amount"));
+        Assert.False(string.IsNullOrWhiteSpace(receipt.S("payments.0.method")));
+        Assert.Null(receipt["nfce"]);
+    }
+
+    [Fact]
     public async Task TheGeneralDiscountIsApportionedAndLimited()
     {
         var o = await Api.SignUp("Loja A");
@@ -258,6 +284,9 @@ public sealed partial class SalesTests(ApiFixture fixture)
         Assert.Equal([mine], (await Api.Get("/v1/sales-orders", seller)).Expect(200).All("id"));
         (await Api.Get("/v1/sales-orders/" + others, seller)).Expect(404);
         (await Action($"/v1/sales-orders/{others}/quote", seller)).Expect(404);
+        (await Action($"/v1/sales-orders/{others}/review", seller)).Expect(404);
+        (await Api.Get($"/v1/sales-orders/{others}/print", seller)).Expect(404);
+        (await Action($"/v1/sales-orders/{mine}/review", seller)).Expect(200);
         Assert.Equal("null", (await Api.Get("/v1/sales-orders/" + mine, seller)).Expect(200).S("totalCost"));
         Assert.Equal(2, (await Api.Get("/v1/sales-orders", o)).Expect(200).AsArray().Count);
     }

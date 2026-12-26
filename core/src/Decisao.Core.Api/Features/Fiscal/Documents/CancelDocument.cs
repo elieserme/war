@@ -70,7 +70,7 @@ public static partial class FiscalParityEndpoints
 
             var cert = await LoadCertificateVaultAsync(storage, sealer, caller.CompanyId, ct);
             var resp = await worker.CancelNfeAsync(new WorkerCancelNfeRequest(
-                UfCode: LocalNfseService.UfToIbgeCode(state),
+                UfCode: IbgeStateCode.ForEmission(state),
                 Model: doc.Kind == "nfce" ? ModelNfce : ModelNfe,
                 Production: doc.Environment == "producao",
                 PfxBase64: cert.PfxBase64,

@@ -19,7 +19,7 @@ public static partial class FiscalDocumentsEndpoints
         NfeBuildContext context, EmitFiscalRequest request, CancellationToken ct,
         string? cscId = null, string? cscToken = null)
     {
-        var (key, xml) = LocalNfseService.BuildNfe400EnviXml(context);
+        var (key, xml) = NfeXml.BuildEnvelope(context);
         var environment = context.Production ? "producao" : "homologacao";
         var id = await ReserveInvoiceAsync(tx, caller, context.Model == 65 ? "nfce" : "nfe",
             environment, sourceType, sourceId, code, context.Series.ToString(CultureInfo.InvariantCulture),

@@ -52,6 +52,36 @@ O [cadastro](src/Decisao.Core.Api/Features/Auth/Accounts/SignUp.cs) cria o usuá
 
 Ao alterar esses fluxos, execute os testes de [autenticação](tests/Decisao.Core.Api.Tests/Features/AuthTests.cs), [isolamento de sessões](tests/Decisao.Core.Api.Tests/Features/AuthSessionTests.cs) e [acesso a empresas e lojas](tests/Decisao.Core.Api.Tests/Features/MultiCompanyTests.cs).
 
+### Usuários da empresa
+
+O [registro das 11 rotas de usuários](src/Decisao.Core.Api/Features/Users/UsersEndpoints.cs) reúne as operações de `/v1/users`. Para acompanhar uma alteração, comece pela ação correspondente.
+
+- A [criação de convites](src/Decisao.Core.Api/Features/Users/Invitations/CreateInvitation.cs) valida perfis e lojas. O [reenvio](src/Decisao.Core.Api/Features/Users/Invitations/ManageInvitation.cs) substitui o token e invalida o link anterior. O novo convite e o e-mail ficam na mesma transação.
+- A [alteração do vínculo](src/Decisao.Core.Api/Features/Users/Membership/UpdateMember.cs) substitui os perfis e as lojas. Confira as [regras de atribuição](src/Decisao.Core.Api/Features/Users/Membership/Assignments.cs) e o [histórico de revisões](src/Decisao.Core.Api/Features/Users/Membership/MemberRevisions.cs). A suspensão revoga os tokens de renovação da empresa.
+- A [redefinição do autenticador](src/Decisao.Core.Api/Features/Users/Access/ResetMemberMfa.cs) e a [gestão do login social](src/Decisao.Core.Api/Features/Users/Access/SocialLogin.cs) afetam a conta compartilhada entre empresas. Confira as restrições de cada ação antes de alterar essas rotas.
+
+O detalhe e as respostas após alterar o vínculo, redefinir o autenticador ou mudar o login social usam a [mesma projeção Dapper.AOT](src/Decisao.Core.Api/Features/Users/MembershipQueries.cs). Cada rota verifica a própria permissão. A [tela web](../frontend/src/pages/users/users-page.tsx) envia o vínculo completo. O [mobile](../mobile/src/api/serviceOrders.ts) usa a listagem para selecionar membros ativos nas ordens de serviço.
+
+### Acesso e contas da plataforma
+
+O [registro das 14 rotas](src/Decisao.Core.Api/Features/Platform/PlatformAuthAccountsEndpoints.cs) agrupa as operações de acesso, sessão e contas. A [entrada](src/Decisao.Core.Api/Features/Platform/Authentication/SignIn.cs) inicia o desafio. A [verificação do autenticador](src/Decisao.Core.Api/Features/Platform/Authentication/VerifyTotp.cs) consome o desafio e grava as tentativas antes de responder. A [recuperação](src/Decisao.Core.Api/Features/Platform/Recover.cs) exige a confirmação do novo autenticador.
+
+O [registro de entrada, empresas e planos](src/Decisao.Core.Api/Features/Platform/PlatformEndpoints.cs) reúne cinco rotas. O desafio de entrada só inclui o segredo e a URL do autenticador durante a configuração inicial.
+
+- A [lista de empresas](src/Decisao.Core.Api/Features/Platform/Companies/ListCompanies.cs) aplica os mesmos filtros à página e ao total. Use `status` para a empresa, `subscription` para a assinatura e `partnerId` para o parceiro. A busca `q` considera CNPJ, razão social, nome fantasia e e-mail da empresa.
+- A [gravação de planos](src/Decisao.Core.Api/Features/Platform/Plans/SavePlan.cs) executa a [validação e troca do padrão](src/Decisao.Core.Api/Features/Platform/Plans/ValidatePlan.cs) e a auditoria na mesma transação. Se a edição falhar, o padrão anterior permanece.
+- Para investigar acesso após bloqueio, consulte a [validação de conta e sessão](src/Decisao.Core.Api/Features/Platform/Authentication/PlatformAccess.cs) e as [mudanças de estado](src/Decisao.Core.Api/Features/Platform/Accounts/AccountStatus.cs).
+- Em [sessões](src/Decisao.Core.Api/Features/Platform/Authentication/Sessions.cs), cada renovação substitui o token e mantém a família da sessão. Reutilizar um token revogado ou sair da aplicação revoga a família inteira. A [troca de senha](src/Decisao.Core.Api/Features/Platform/Authentication/CurrentAccount.cs) mantém a família atual e encerra as outras.
+- Para alterações administrativas, comece pelas [operações de conta](src/Decisao.Core.Api/Features/Platform/Accounts) e pelas [escritas de auditoria, e-mail e revogação](src/Decisao.Core.Api/Features/Platform/Shared/PlatformWrites.cs). Os [testes de acesso](tests/Decisao.Core.Api.Tests/Features/PlatformAccessTests.cs) verificam os efeitos das alterações sobre sessões existentes.
+
+### Empresas e usuários administrados pela plataforma
+
+O [registro das 16 rotas](src/Decisao.Core.Api/Features/Platform/PlatformTenantsUsersEndpoints.cs) reúne as ações do operador sobre empresas e usuários do ERP. As contas de operador e parceiro ficam em [acesso à plataforma](#acesso-e-contas-da-plataforma).
+
+- A [tela de empresas](../admin/src/pages/Companies.tsx) usa o [detalhe da empresa](src/Decisao.Core.Api/Features/Platform/Companies/CompanyDetail.cs). A [suspensão](src/Decisao.Core.Api/Features/Platform/Companies/CompanyStatus.cs) revoga os tokens de renovação dessa empresa. A [associação a um parceiro](src/Decisao.Core.Api/Features/Platform/Companies/CompanyPartner.cs) altera a assinatura do tenant.
+- A [seção de assinatura](../admin/src/pages/SubscriptionSection.tsx) oferece [crédito](src/Decisao.Core.Api/Features/Platform/Subscriptions/GrantCredit.cs), [desconto](src/Decisao.Core.Api/Features/Platform/Subscriptions/SetDiscount.cs), [troca de plano](src/Decisao.Core.Api/Features/Platform/Subscriptions/ChangePlan.cs) e [prorrogação do período de teste](src/Decisao.Core.Api/Features/Platform/Subscriptions/ExtendTrial.cs). Cada operação grava a auditoria na transação da alteração.
+- A [tela de usuários](../admin/src/pages/Users.tsx) usa a [mesma projeção](src/Decisao.Core.Api/Features/Platform/Users/UserView.cs) na lista e no detalhe. O [detalhe](src/Decisao.Core.Api/Features/Platform/Users/UserDetail.cs) conta uma sessão por família de tokens ativos. O [encerramento de sessões pelo operador](src/Decisao.Core.Api/Features/Platform/Users/UserSessions.cs) abrange todas as empresas do usuário.
+
 ### Movimentação de estoque
 
 As [nove rotas de estoque](src/Decisao.Core.Api/Features/Stock/StockEndpoints.cs) incluem os atalhos por produto. As consultas de [saldos](src/Decisao.Core.Api/Features/Stock/Balances/BalanceQueries.cs) e [movimentos](src/Decisao.Core.Api/Features/Stock/Movements/MovementQueries.cs) verificam a permissão de custo também nesses atalhos. Para investigar a origem de uma movimentação, consulte os [lotes](src/Decisao.Core.Api/Features/Stock/Tracking/LotQueries.cs) e o [histórico do lote](src/Decisao.Core.Api/Features/Stock/Tracking/TraceLot.cs).
@@ -124,6 +154,8 @@ Os [testes de cobrança](tests/Decisao.Core.Api.Tests/Features/BillingTests.cs) 
 
 A [emissão de NF-e e NFC-e de venda e NFS-e de serviço](src/Decisao.Core.Api/Features/Fiscal/FiscalDocumentsEndpoints.cs) e a [NF-e das peças da OS](src/Decisao.Core.Api/Features/ServiceOrders/Fiscal/IssuePartsInvoice.cs) exigem `fiscal.issue`, acesso à loja e vínculo com a origem ou permissão de visualizar todas as vendas ou OS do respectivo módulo. O HTTP 202 retorna o documento no formato da consulta. Confira `status` para saber se houve autorização.
 
+O [serviço municipal](src/Decisao.Core.Api/Features/Fiscal/LocalNfseService.cs) encaminha as operações de NFS-e ao worker. A [inspeção do certificado da empresa e da plataforma](src/Decisao.Core.Api/Features/Fiscal/CompanyCertificateInspector.cs) mantém o PFX em memória. Para NF-e e NFC-e, o [gerador do XML](src/Decisao.Core.Api/Features/Fiscal/Emission/NfeXml.cs) usa o mesmo horário UTC−3 e o mesmo código numérico na [chave de acesso](src/Decisao.Core.Api/Features/Fiscal/Emission/NfeAccessKey.cs) e no XML. A importação de compras reutiliza o cálculo do dígito verificador.
+
 A [reserva](src/Decisao.Core.Api/Features/Fiscal/Emission/ReserveInvoice.cs) grava a nota pendente e a numeração na mesma transação antes da chamada ao worker. A venda admite um único modelo ativo entre NF-e (55) e NFC-e (65). Na OS, serviços e peças podem ter notas distintas. A sequência `nfse_rps` começa na primeira emissão da empresa. Se houver uma nota ativa para a mesma operação, a API retorna `409 fiscal_document_exists` sem avançar a sequência nem chamar o worker outra vez.
 
 Se a resposta se perder, localize a nota com `GET /v1/fiscal-documents?sourceId={id}`. Use **Consultar agora** ou `POST /v1/fiscal-documents/{id}/refresh` com o ID da nota para [consultar a autorização](src/Decisao.Core.Api/Features/Fiscal/Documents/RefreshDocument.cs) pela chave original ou pelo RPS e município de emissão. A consulta da lista lê o estado local. Uma resposta inconclusiva mantém a reserva mesmo após 24 horas. Se o envio tiver sido interrompido antes de chegar ao provedor ou faltar a chave, reconcilie com o provedor antes de qualquer intervenção. Não há reenvio automático.
@@ -151,12 +183,23 @@ O [processamento](src/Decisao.Core.Api/Features/Reports/ReportProcessing.cs) cal
 
 Comece pelas [rotas](src/Decisao.Core.Api/Features/Sales/SalesEndpoints.cs) e pelos [campos do pedido, dos itens e dos pagamentos](src/Decisao.Core.Api/Features/Sales/OrderSpec.cs). [Orçamentos](src/Decisao.Core.Api/Features/Sales/Quotes.cs), [confirmação e duplicação](src/Decisao.Core.Api/Features/Sales/OrderActions.cs), [cancelamento](src/Decisao.Core.Api/Features/Sales/CancelOrder.cs) e [devolução](src/Decisao.Core.Api/Features/Sales/SaleReturns.cs) têm regras próprias.
 
+A [prévia](src/Decisao.Core.Api/Features/Sales/Preview/CalculateOrder.cs) carrega os [preços da empresa](src/Decisao.Core.Api/Features/Sales/Preview/ProductPrices.cs) e [calcula o rascunho](src/Decisao.Core.Api/Features/Sales/Preview/PreviewOrder.cs) sem gravar o pedido. A prévia e a gravação arredondam o desconto de cada item antes de aplicar o desconto geral sobre o líquido. O rateio fica em `apportionedDiscount`. Os clientes recebem valores monetários com duas casas e quantidades com quatro.
+
+A [impressão](src/Decisao.Core.Api/Features/Sales/PrintOrder.cs) retorna JSON para o cliente montar o comprovante. Quando há pagamentos, o Core consulta os nomes dos meios e os dados da última NFC-e autorizada em um lote. A [revisão offline](src/Decisao.Core.Api/Features/Sales/ReviewOrder.cs) exige `sales.update`, acesso ao estabelecimento e visibilidade do pedido. Repetir a chamada após a confirmação mantém `stockReview` desmarcado sem outra escrita.
+
 1. Os [hooks do pedido](src/Decisao.Core.Api/Features/Sales/Validation/OrderHooks.cs) validam o cadastro e a loja, calculam [preços e descontos](src/Decisao.Core.Api/Features/Sales/Validation/Pricing.cs) e só então solicitam a numeração. O banco mantém o bloqueio da sequência até o fim da transação.
 2. A venda rápida chega à [conclusão](src/Decisao.Core.Api/Features/Sales/Completion/CompleteOrder.cs) pelo hook de criação. A ação de concluir um pedido existente usa a mesma função. Quem abriu a transação confirma a operação depois da atualização do pedido.
 3. A [validação de pagamentos](src/Decisao.Core.Api/Features/Sales/Completion/Payments.cs) e a [seleção do caixa](src/Decisao.Core.Api/Features/Sales/Completion/CashSession.cs) precedem a [baixa de estoque](src/Decisao.Core.Api/Features/Sales/Completion/Stock.cs). Na venda offline, confira primeiro o caixa do horário da venda.
 4. Os [lançamentos financeiros](src/Decisao.Core.Api/Features/Sales/Completion/FinancialPostings.cs) usam a mesma taxa arredondada para a parcela e o débito de cada pagamento. Ao mudar esse cálculo, confira também os [testes de repetição e estorno](tests/Decisao.Core.Api.Tests/Features/SaleBatchTests.cs).
 
 ### Cadastros compartilhados
+
+O [registro de rotas](src/Decisao.Core.Api/Features/Registers/RegistersEndpoints.cs) reúne 11 cadastros, a árvore de categorias e as operações de imagem de lojas e categorias. Cada cadastro mantém a definição dos campos junto das regras específicas.
+
+- No [catálogo](src/Decisao.Core.Api/Features/Registers/Catalog), confira as definições de [cores, unidades e marcas](src/Decisao.Core.Api/Features/Registers/Catalog/ColorsUnitsBrands.cs). A [validação de categorias](src/Decisao.Core.Api/Features/Registers/Catalog/ProductCategories.cs) limita a hierarquia a três níveis. A [leitura da árvore](src/Decisao.Core.Api/Features/Registers/Catalog/CategoryTree.cs) preserva o escopo de tenant e empresa.
+- A [loja](src/Decisao.Core.Api/Features/Registers/Stores/Stores.cs) e seu depósito principal são criados na mesma transação. A escolha do código usa a primeira posição livre na empresa. A [validação de depósitos](src/Decisao.Core.Api/Features/Registers/Stores/Warehouses.cs) protege o depósito padrão e impede a exclusão com estoque ou reserva.
+- Em [Finance](src/Decisao.Core.Api/Features/Registers/Finance), consulte as regras de [parcelamento](src/Decisao.Core.Api/Features/Registers/Finance/PaymentTerms.cs), [hierarquia financeira](src/Decisao.Core.Api/Features/Registers/Finance/FinancialCategories.cs) e [saldo inicial](src/Decisao.Core.Api/Features/Registers/Finance/FinancialAccounts.cs).
+- Lojas, produtos e categorias usam a [mesma apresentação de imagens](src/Decisao.Core.Api/Features/Registers/ImageProperties.cs) nas respostas em JSON. A [gravação de imagens de lojas e categorias](src/Decisao.Core.Api/Features/Registers/RegisterImages.cs) remove o arquivo anterior depois do commit.
 
 Parta de [MapCrudResource](src/Decisao.Core.Api/Infrastructure/Data/GenericCrudEngine.cs). O registro conserva a ordem das rotas. Cada operação está na classe parcial correspondente dentro de `Infrastructure/Data/Crud`.
 

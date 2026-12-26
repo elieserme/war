@@ -481,22 +481,10 @@ public static class ProductsEndpoints
                 view["costPrice"] = null;
                 view["averageCost"] = null;
             }
-            var images = services.GetService<ImageService>();
-            var path = record.GetString("imagePath");
-            view["imageUrl"] = images?.UrlOf(path);
-            view["imageThumbUrl"] = images?.ThumbUrlOf(path);
+            ImageProperties.Present(record, view, services);
         }
 
-        public void WriteExtraProperties(CallerContext caller, CrudRecord record, Utf8JsonWriter writer, IServiceProvider? services)
-        {
-            var images = services?.GetService<ImageService>();
-            var path = record.GetString("imagePath");
-            var url = images?.UrlOf(path);
-            var thumb = images?.ThumbUrlOf(path);
-            if (url is not null) writer.WriteString("imageUrl", url);
-            else writer.WriteNull("imageUrl");
-            if (thumb is not null) writer.WriteString("imageThumbUrl", thumb);
-            else writer.WriteNull("imageThumbUrl");
-        }
+        public void WriteExtraProperties(CallerContext caller, CrudRecord record, Utf8JsonWriter writer, IServiceProvider? services) =>
+            ImageProperties.Write(record, writer, services);
     }
 }

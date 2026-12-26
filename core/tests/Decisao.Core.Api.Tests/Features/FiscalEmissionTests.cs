@@ -157,13 +157,19 @@ public sealed partial class FiscalEmissionTests(ApiFixture fixture)
             Assert.NotNull(sale);
             Assert.Equal(model, sale.Model);
             Assert.False(sale.Production);
-            Assert.Single(XDocument.Parse(sale.NfeXml).Descendants(), e => e.Name.LocalName == "det");
+            var envelope = XDocument.Parse(sale.NfeXml);
+            XNamespace ns = "http://www.portalfiscal.inf.br/nfe";
+            Assert.Single(envelope.Descendants(ns + "det"));
+            var invoice = Assert.Single(envelope.Descendants(ns + "infNFe"));
+            var ide = invoice.Element(ns + "ide")!;
+            Assert.Equal(sale.Model, (int)ide.Element(ns + "mod")!);
+            Assert.Equal(sale.UfCode, (int)ide.Element(ns + "cUF")!);
+            Assert.Equal("2", (string?)ide.Element(ns + "tpAmb"));
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = JsonContent.Create(new
                 {
-                    accessKey = XDocument.Parse(sale.NfeXml).Descendants().Single(x => x.Name.LocalName == "infNFe")
-                        .Attribute("Id")!.Value[3..],
+                    accessKey = invoice.Attribute("Id")!.Value[3..],
                     authorized = true, statusCode = 100, reason = "Simulação", protocol = "simulated", authorizedXml = "<simulation/>"
                 })
             };

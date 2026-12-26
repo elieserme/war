@@ -6,6 +6,38 @@ namespace Decisao.Core.Api.Tests.Features;
 public sealed class PlatformAccessTests(ApiFixture fixture)
 {
     [Fact]
+    public async Task PasswordChangePreservesOnlyTheCurrentFamilyUntilSignout()
+    {
+        var api = fixture.Api;
+        const string auth = "/v1/platform/auth";
+        var (first, _, secret, step) = await api.Operator();
+        var login = (await api.Post(auth + "/signin", new { email = first.Email, password = TestApi.Password })).Expect(200);
+        var second = (await api.Post(auth + "/verify", new
+        {
+            challenge = login.S("challenge"), code = Platform.Code(secret, step + 1)
+        })).Expect(200);
+
+        // Rotation replaces the session row. Password changes must preserve the caller's family.
+        var rotated = (await api.Post(auth + "/refresh", new { refreshToken = first.RefreshToken })).Expect(200);
+        var current = first with { AccessToken = rotated.S("accessToken"), RefreshToken = rotated.S("refreshToken") };
+        var other = first with { AccessToken = second.S("accessToken") };
+        (await api.Get(auth + "/me", other)).Expect(200);
+        (await api.Put(auth + "/password", new
+        {
+            currentPassword = TestApi.Password, newPassword = TestApi.Password + "2"
+        }, current)).Expect(204);
+        (await api.Get(auth + "/me", other)).Problem(401, "token_invalid");
+        (await api.Post(auth + "/refresh", new { refreshToken = second.S("refreshToken") })).Problem(401, "token_invalid");
+        (await api.Get(auth + "/me", current)).Expect(200);
+
+        var token = new { refreshToken = current.RefreshToken };
+        (await api.Post(auth + "/signout", token)).Expect(204);
+        (await api.Post(auth + "/signout", token)).Expect(204);
+        (await api.Get(auth + "/me", current)).Problem(401, "token_invalid");
+        (await api.Post(auth + "/refresh", token)).Problem(401, "token_invalid");
+    }
+
+    [Fact]
     public async Task ResetRevokesAccessAndLeavesBothAuditViewsUsable()
     {
         var api = fixture.Api;

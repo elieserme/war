@@ -163,7 +163,7 @@ public static partial class FiscalParityEndpoints
 
         var yearTwo = fullYear % 100;
         var workerResp = await worker.InutilizarAsync(new WorkerInutilizarNfeRequest(
-            UfCode: LocalNfseService.UfToIbgeCode(state),
+            UfCode: IbgeStateCode.ForEmission(state),
             Model: model,
             Production: environment == "producao",
             PfxBase64: cert.PfxBase64,

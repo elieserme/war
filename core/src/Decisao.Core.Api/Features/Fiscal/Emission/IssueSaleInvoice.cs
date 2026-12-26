@@ -61,7 +61,7 @@ public static partial class FiscalDocumentsEndpoints
         var kind = model == 65 ? "nfce" : "nfe";
         var enviXml = prep.Xml;
         var workerResp = await worker.EmitNfeAsync(new WorkerEmitNfeRequest(
-            UfCode: LocalNfseService.UfToIbgeCode(prep.BuildContext.EmitterState),
+            UfCode: IbgeStateCode.ForEmission(prep.BuildContext.EmitterState),
             Model: model,
             Production: prep.BuildContext.Production,
             PfxBase64: cert.PfxBase64,

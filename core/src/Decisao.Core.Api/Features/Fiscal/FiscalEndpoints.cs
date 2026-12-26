@@ -72,7 +72,7 @@ public static partial class FiscalEndpoints
         }
 
         // Local certificate validation using .NET BCL (no external ACBr API call)
-        var summary = LocalNfseService.InspectCertificate(pfxBytes, req.Password);
+        var summary = CompanyCertificateInspector.Inspect(pfxBytes, req.Password);
 
         // Seal PFX + password with AES-256-GCM and store locally in IFileStorage for local NF-e/NFC-e/NFS-e emission
         var vaultJson = JsonSerializer.Serialize(

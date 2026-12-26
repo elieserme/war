@@ -139,6 +139,10 @@ public sealed partial class FinanceTests
         var id = await Api.Create(o, "/v1/financial-categories", new { code = "1.99", name = "Outras", kind = "income", parentId = income });
         Assert.Equal("false", (await Api.Get("/v1/financial-categories/" + id, o)).Expect(200).S("isSystem"));
         var root = (await Api.Get("/v1/financial-categories/" + income, o)).Expect(200).AsObject();
+        var child = await Api.Create(o, "/v1/financial-categories", new { name = "Detalhe", kind = "income", parentId = id });
+        root["parentId"] = child;
+        (await Api.Put("/v1/financial-categories/" + income, root, o)).Invalid("parentId");
+        (await Api.Delete("/v1/financial-categories/" + child, o)).Expect(204);
         root["parentId"] = id;
         (await Api.Put("/v1/financial-categories/" + income, root, o)).Invalid("parentId");
         (await Api.Delete("/v1/financial-categories/" + id, o)).Expect(204);

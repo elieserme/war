@@ -22,7 +22,12 @@ public sealed class PaymentRegistersTests(ApiFixture fixture)
         (await Api.Put("/v1/product-categories/" + parts, new { name = "Peças e Acessórios", parentId = filters }, o)).Invalid("parentId");
         (await Api.Post("/v1/product-categories", new { name = "X", parentId = Values.UuidV7() }, o)).Invalid("parentId");
         (await Api.Post("/v1/product-categories", new { name = "X", slug = "Com Espaço" }, o)).Invalid("slug");
+        var other = await Api.SignUp("Loja B");
+        (await Api.Post("/v1/product-categories", new { name = "X", parentId = parts }, other)).Invalid("parentId");
+        var image = (await Api.Put($"/v1/product-categories/{parts}/image", Uploads.Image("parts.png"), o)).Expect(200);
         var tree = (await Api.Get("/v1/product-categories/tree", o)).Expect(200);
+        Assert.Equal(image.S("imageUrl"), tree.S("0.data.imageUrl"));
+        Assert.Equal(image.S("imageThumbUrl"), tree.S("0.data.imageThumbUrl"));
         Assert.Equal(["Peças e Acessórios"], tree.All("data.name"));
         Assert.Equal("Filtros", tree[0]!["children"]![0]!["children"]![0].S("data.name"));
         Assert.Equal(["Motor"], (await Api.Get("/v1/product-categories?parentId=" + parts, o)).Expect(200).All("name"));

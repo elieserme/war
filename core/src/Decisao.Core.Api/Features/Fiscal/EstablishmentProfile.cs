@@ -161,7 +161,7 @@ internal static class EstablishmentProfile
         var cnpj = input.Cnpj?.Trim().ToUpperInvariant();
         if (cnpj is not { Length: 14 } || !DocumentValidator.IsValidCnpj(cnpj) || cnpj[..8] != company[..8] ||
             input.State is not { Length: 2 } state || state != state.ToUpperInvariant() ||
-            LocalNfseService.TryUfCode(state) is not int code ||
+            IbgeStateCode.Lookup(state) is not int code ||
             input.Municipality is not { Length: 7 } city || !city.All(char.IsAsciiDigit) ||
             !city.StartsWith(code.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal) ||
             input.Regime is not ("mei" or "simples_nacional") || input.ServiceProvider is not (null or "national") ||

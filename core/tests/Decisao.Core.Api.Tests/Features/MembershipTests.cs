@@ -41,6 +41,9 @@ public sealed class MembershipTests(ApiFixture fixture)
         (await Api.Post($"/v1/users/invitations/{id}/resend", new RawJson("null"), o)).Expect(200);
         var second = await Api.MailedToken(address, "invite");
         Assert.NotEqual(first, second);
+        var other = await Api.SignUp("Loja B");
+        (await Api.Post($"/v1/users/invitations/{id}/resend", null, other)).Expect(404);
+        (await Api.Delete("/v1/users/invitations/" + id, other)).Expect(404);
         (await Api.Get("/v1/auth/invitations/" + first)).Expect(404);
         (await Api.Get("/v1/auth/invitations/" + second)).Expect(200);
         (await Api.Delete("/v1/users/invitations/" + id, o)).Expect(204);
@@ -209,17 +212,28 @@ public sealed class MembershipTests(ApiFixture fixture)
         var id = await Api.MemberId(owner, seller.Email);
         var sellerId = await Api.RoleId(owner, "seller");
         var adminId = await Api.RoleId(owner, "admin");
+        var store = (await Api.Get("/v1/stores", owner)).Expect(200)[0].S("id");
         foreach (var roles in new[] { new[] { sellerId, adminId }, new[] { sellerId } })
         {
-            (await Api.Put("/v1/users/" + id, new { roleIds = roles, status = "active" }, owner)).Expect(200);
+            string[] stores = roles.Length == 2 ? [store] : [];
+            var saved = (await Api.Put("/v1/users/" + id, new
+            {
+                roleIds = roles, status = "active", storeIds = stores, commissionPercent = "12.5"
+            }, owner)).Expect(200);
             var list = (await Api.Get("/v1/users", owner)).Expect(200).AsArray();
             var item = list.Single(row => row.S("id") == id)!;
             var detail = (await Api.Get("/v1/users/" + id, owner)).Expect(200);
+            Assert.Equal(detail.ToJsonString(), saved.ToJsonString());
+            Assert.Equal(stores, saved["storeIds"]!.AsArray().Select(node => node!.ToString()).ToArray());
+            Assert.Equal("12.5000", saved.S("commissionPercent"));
             Assert.Equal(detail.ToJsonString(), item.ToJsonString());
             Assert.Equal(roles.Order(), detail["roles"].All("id").Order());
         }
         var other = await Api.SignUp("Loja B");
         (await Api.Get("/v1/users/" + id, other)).Expect(404);
+        var foreignStore = (await Api.Get("/v1/stores", other)).Expect(200)[0].S("id");
+        (await Api.Put("/v1/users/" + id, new { roleIds = new[] { sellerId }, storeIds = new[] { foreignStore } }, owner))
+            .Problem(422, "invalid_reference");
     }
 
     [Fact]

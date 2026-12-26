@@ -106,6 +106,12 @@ public sealed partial class PlatformPartnersTests(ApiFixture fixture)
         Assert.Equal(2, (await Api.Get("/v1/platform/partner/companies", portal)).Expect(200).AsArray().Count);
         Assert.Equal("-7.99", (await Api.Get("/v1/platform/partner/commissions?unpaid=true", portal)).Expect(200)[0].S("amount"));
         (await Api.Get("/v1/platform/companies", portal)).Problem(403, "forbidden");
+        (await Api.Get("/v1/platform/plans", portal)).Problem(403, "forbidden");
+        (await Api.Post("/v1/platform/plans", new { code = "test", name = "Teste", price = "1" }, portal)).Problem(403, "forbidden");
+        (await Api.Get("/v1/platform/companies/" + o.CompanyId, portal)).Problem(403, "forbidden");
+        (await Api.Post($"/v1/platform/companies/{o.CompanyId}/block", new { reason = "Teste" }, portal)).Problem(403, "forbidden");
+        (await Api.Get("/v1/platform/users", portal)).Problem(403, "forbidden");
+        (await Api.Post($"/v1/platform/users/{o.UserId()}/signout", null, portal)).Problem(403, "forbidden");
         (await Api.Get("/v1/platform/partners", portal)).Problem(403, "forbidden");
         (await Api.Get("/v1/platform/partner", op)).Problem(403, "forbidden");
         (await Api.Post("/v1/platform/accounts", new { email = Values.Email("x"), name = "X", password = TestApi.Password, role = "partner" }, op))

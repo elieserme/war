@@ -11,6 +11,21 @@ public static partial class SalesEndpoints
 
     public static void MapSalesEndpoints(this IEndpointRouteBuilder routes)
     {
+        routes.MapPost("/v1/sales-orders/calculate", CalculateOrderAsync)
+            .WithTags("SalesOrders")
+            .WithSummary("Preview sales order totals, item/general discounts, freight, and apportioned discounts without persisting")
+            .Produces<JsonObject>();
+
+        routes.MapGet("/v1/sales-orders/{id:guid}/print", PrintOrderAsync)
+            .WithTags("SalesOrders")
+            .WithSummary("Get data for printing the sales order / quote receipt")
+            .Produces<JsonObject>();
+
+        routes.MapPost("/v1/sales-orders/{id:guid}/review", ReviewOrderAsync)
+            .WithTags("SalesOrders")
+            .WithSummary("Mark an offline sales order stock_review flag as resolved")
+            .Produces<JsonObject>();
+
         routes.MapPost("/v1/sales-orders/{id:guid}/quote", ConvertToQuoteAsync)
             .WithTags("SalesOrders")
             .WithSummary("Convert draft sales order to quote");

@@ -17739,6 +17739,10 @@ export interface paths {
                     q?: string;
                     /** @description active, suspended ou cancelled */
                     status?: string;
+                    /** @description Estado da assinatura do tenant */
+                    subscription?: string;
+                    /** @description Parceiro da assinatura */
+                    partnerId?: string;
                     /** @description A página, de 0 */
                     page?: number;
                     /** @description Itens por página */
